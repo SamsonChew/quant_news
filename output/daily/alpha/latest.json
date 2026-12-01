@@ -1,40 +1,53 @@
 {
-  "alpha_name": "ETF流出极值与资金费率反转",
-  "hypothesis": "创纪录的ETF月度净流出与连续8日流出，主要由被动赎回和趋势跟随型机构减仓驱动；当资金费率同时转为负值（空头拥挤），卖压已被耗尽，均值回归的对手盘是追跌的趋势基金与赎回压力下的ETF做市商",
-  "signal_logic": "数据字段：美国现货BTC ETF每日净流入（Farside/Bloomberg，单位百万美元，T日收盘后公布）、Binance BTCUSDT永续8小时资金费率、日线OHLCV。计算：flow_z = (近5日累计净流入 - 过去60日滚动均值) / 滚动标准差；funding_7d = 近21期资金费率之和（63小时窗口）。触发条件（T+1开盘执行）：①flow_z < -1.5 且 funding_7d < 0 → 做多BTC永续，持有3个交易日；②flow_z > +1.5 且 funding_7d > 0.02%×21 → 做空BTC永续，持有3个交易日；③否则空仓。仓位按波动率目标（20%年化）缩放，杠杆上限2倍。可叠加ETH作为确认或对冲腿（ETH/BTC相对强度过滤）。",
+  "alpha_name": "安全叙事恐慌反转多头",
+  "hypothesis": "量子破解或黑客类新闻在数小时内引发被动去杠杆与情绪性做空，使永续合约资金费率转负、价格偏离基本面；与叙事相关的空头和高频动量策略是主要对手盘，叙事被证伪后24-72小时内会有均值回归和空头挤压。",
+  "signal_logic": "资产池：Binance USDT-M 永续 BTCUSDT、ETHUSDT、ZECUSDT（可扩展到高beta隐私、安全概念币）。频率：每小时扫描。触发器（t 时刻同时满足）：(1) 4小时对数收益 r4 = ln(P_t / P_{t-4}) < -3%；(2) 8小时资金费率均值 < 0，或较过去30天滚动中位数下降超过2个标准差；(3) 1小时成交量 > 过去20小时中位数的3倍；(4) 新闻条件：过去6小时内 CoinDesk、Decrypt、The Block 的标题中出现 quantum、crack、hack、exploit 等关键词。入场：t+1 根 K 线收盘做多，仓位按 ATR(14,1h) 归一化，名义上限1倍。出场：持有24小时固定到期，或资金费率回到30天中位数以上，或浮盈达到2.5×ATR后止盈、浮亏达到2×ATR后止损。配对版本：事件日 ZEC 相对 BTC 的4小时超额收益 > +2σ 时，同时做多 ZEC、做空等名义 BTC，持有48小时。",
   "data_needed": [
-    "Farside Investors 美国现货BTC ETF每日净流入（或Bloomberg ETF flow终端数据）",
-    "Binance USDⓈ-M BTCUSDT 永续 8小时资金费率（/fapi/v1/fundingRate）与日线K线（/fapi/v1/klines）",
-    "Bybit BTCUSDT 永续资金费率作为交叉验证；Coinglass ETF flow API 作备份源"
+    "Binance USDT-M Futures API：/fapi/v1/klines（1h OHLCV）、/fapi/v1/fundingRate（8h 资金费率）、/fapi/v1/openInterestHist",
+    "Bybit V5 market API：/v5/market/kline 与 /v5/market/funding/history，用于交叉验证资金费率，以避免单一交易所偏差",
+    "CryptoQuant / Glassnode API：交易所热钱包 BTC 余额与净流入，用于衡量恐慌期现货与衍生品的杠杆压力（对应 $13.9B 热钱包存量指标）",
+    "新闻时间戳：CoinDesk、Decrypt、The Block 的 RSS 或 API 抓取标题与发布时间，用于关键词门控"
   ],
-  "backtest_approach": "资产池：BTCUSDT、ETHUSDT永续（Binance+Bybit交叉验证）。时间窗口：2024-01-11（ETF上市）至2026-11-30，样本约150个信号事件；补充2019-2023用CME期货基差+资金费率做代理进行样本外稳健性检验。频率：日频，T日收盘后出信号，T+1 UTC 00:00开盘价成交，持有3日。止损：单笔-3%硬止损或funding_7d符号反向翻转即平仓。评估指标：年化夏普、最大回撤、胜率、盈亏比、Calmar、换手率与滑点后净收益；对照组为买入持有与纯资金费率反转（不含flow_z）。",
+  "backtest_approach": "时间窗口：2021-01 至 2026-11，每小时决策、事件驱动，样本为所有满足触发条件的独立事件（去重窗口12小时）。资产池：BTC、ETH、ZEC 及市值前50的高beta永续合约。成本假设：taker 手续费 5bp + 滑点 5bp，资金费率按实际历史计费。评估指标：年化夏普、最大回撤、胜率、平均单次收益、收益与最大不利偏移比（MFE/MAE）、对比 BTC 买入持有基准，并做事件前后的累计异常收益曲线（CAR）。稳健性：按牛熊市分regime分层、做 5bp-20bp 成本敏感性、做去掉新闻门控的纯价格和资金费率版本对照，以检验信号是否真正依赖叙事。",
   "supporting_sources": [
     {
-      "title": "Bitcoin ETFs Shatter Monthly Outflow Record With $5.5 Billion Exit in November",
-      "url": "https://decrypt.co/384229/bitcoin-etfs-worst-month-ever-outflows-top-5-billion",
-      "why": "提供极值流出的具体阈值（55亿美元、超6月45.1亿、连续8日流出），是构造flow_z极值触发条件的直接标定依据"
+      "title": "Bitcoin reclaims $61,000, Zcash jumps 10% as Anthropic's encryption scare proves theoretical",
+      "url": "https://www.coindesk.com/tech/2026/12/01/bitcoin-reclaims-usd60-000-zcash-jumps-10-as-anthropic-s-encryption-scare-proves-theoretical",
+      "why": "直接记录了恐慌性低点 $57,800 到 $61,000 的反转及 ZEC +10% 的相对强势，是本 alpha 的原型事件与配对交易依据。"
     },
     {
-      "title": "Anthropic lattice breakthrough report, K-shaped crypto recovery: Hodler’s Digest",
-      "url": "https://cointelegraph.com/magazine/anthropic-lattice-breakthrough-report-but-many-rumors-wrong-hodlers-digest?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-      "why": "K型分化说明资金流驱动的板块/币种分化确实存在，支持用ETH/BTC相对强度做过滤腿而非单一标的"
+      "title": "Anthropic's Claude discovers major cryptography breakthrough, but researchers say Bitcoin and Ethereum are safe",
+      "url": "https://www.coindesk.com/tech/2026/11/30/anthropic-s-claude-discovers-major-cryptography-breakthrough-but-researchers-say-bitcoin-and-ethereum-are-safe",
+      "why": "提供叙事恐慌的触发源与'被证伪'的时间节点，支持新闻关键词门控与事件窗口定义。"
     },
     {
-      "title": "Top cryptographers form review group as rumors swirl over AI breakthroughs in encryption",
-      "url": "https://www.coindesk.com/tech/2026/11/29/top-cryptographers-form-review-group-as-rumors-swirl-over-ai-breakthroughs-in-encryption",
-      "why": "指出加密资产安全尾部风险尚无定价依据，意味着当前下跌由流动性与情绪而非基本面驱动，均值回归逻辑成立"
+      "title": "Tom Lee’s Bitmine Adds $12.5M in Ethereum, Citing Fears Encryption May Be Cracked",
+      "url": "https://decrypt.co/384260/tom-lee-bitmine-ethereum-fears-encryption-may-be-cracked",
+      "why": "显示恐慌期存在逆向机构买盘（对手盘为情绪性卖出者），支持反转假设的资金面逻辑。"
+    },
+    {
+      "title": "Crypto exchanges hold $13.9B in Bitcoin outside of cold storage: CryptoQuant",
+      "url": "https://cointelegraph.com/news/crypto-exchanges-hold-139b-in-bitcoin-outside-of-cold-storage?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "提供可量化的交易所热钱包余额与流动性指标，用于构建恐慌期的杠杆与抛压压力变量。"
+    },
+    {
+      "title": "Crypto mining and AI-related stocks surge as bitcoin trades below $60,000",
+      "url": "https://www.theblock.co/news/markets/2026-11-30-mining-ai-stocks-surge-bitcoin-trades-below-60000-448135",
+      "why": "证明恐慌低点时风险偏好并未整体崩塌（矿工股与 BTC 背离），支持这是情绪性错杀而非基本面转向。"
     }
   ],
   "risk_factors": [
-    "ETF净流入数据为T日盘后公布，存在公布时点与数据供应商修订差异，可能引入前视偏差",
-    "2024-01以来样本仅约150个事件，统计功效有限，单次宏观冲击（如美联储意外）即可主导结果",
-    "资金费率在极端行情下可能被交易所动态调整或出现负费率持续数周的单边趋势，导致逆势做多被套",
-    "ETF流出与价格可能互为因果（价格跌→赎回），信号存在内生性，需用滞后一期flows做稳健性检验"
+    "事件样本稀少（每年仅数次），统计显著性有限，容易过拟合到单一叙事",
+    "新闻关键词门控带主观性与潜在前视偏差，标题发布时间戳需严格对齐 K 线收盘",
+    "资金费率与成交量异常在极端行情中可能由清算瀑布而非叙事驱动，导致信号被误触发",
+    "隐私、安全概念币流动性差，做空腿借币成本与滑点可能吞掉超额收益",
+    "监管类新闻（如俄罗斯禁令）与安全叙事混杂，需分类过滤避免污染事件集"
   ],
   "confidence": "medium",
-  "confidence_reason": "ETF流量与资金费率数据均可稳定获取且机制清晰，但ETF历史样本仅两年、事件数偏少，且流量与价格的内生性需要额外检验",
-  "quick_start": "先用 curl 'https://fapi.binance.com/fapi/v1/fundingRate?symbol=BTCUSDT&limit=1000' 拉取资金费率历史，并从 farside.co.uk/btc/ 抓取2024-01至今的每日ETF净流入CSV；合并成DataFrame后计算5日滚动flow_z与21期funding累加，画出flow_z<-1.5且funding_7d<0的事件点及其后3日BTC收益的分布直方图，先验证方向性再写完整回测。",
+  "confidence_reason": "有当日清晰的恐慌低点反弹与 ZEC 相对强势作为原型事件，且资金费率、成交量、新闻时间戳均可低延迟获取，但事件样本量小、新闻门控存在主观性。",
+  "quick_start": "用 ccxt 或直接 requests 拉取 Binance USDT-M 数据构建事件表：对 symbols=['BTCUSDT','ETHUSDT','ZECUSDT']，循环调用 https://fapi.binance.com/fapi/v1/klines?symbol=X&interval=1h&limit=1500 与 /fapi/v1/fundingRate，拼接 2021 年至今的 1h OHLCV 与 8h 资金费率；计算 r4、成交量比、资金费率30天滚动z-score，标记满足 r4<-3% 且 vol_ratio>3 且 funding_z<-2 的时刻，去重12小时；先输出事件清单与事件后 0-72h 的累计收益统计，验证是否存在正 CAR，再补新闻关键词列做对照。",
+  "type": "json_object",
   "model": "deepseek-reasoner",
-  "date": "2026-11-30",
-  "generated_at": "2026-11-30T04:06:33Z"
+  "date": "2026-12-01",
+  "generated_at": "2026-12-01T11:58:13Z"
 }
