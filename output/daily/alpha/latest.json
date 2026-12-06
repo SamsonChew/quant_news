@@ -1,58 +1,47 @@
 {
-  "alpha_name": "资金费率投降反转",
-  "hypothesis": "全行业追缴保证金与强平级联把永续资金费率打到极端负值、未平仓量骤降，被迫卖盘在数小时内出清；对手盘是被动去杠杆的借贷方与追涨杀跌的杠杆多头，流动性提供者赚取的是清算溢价的均值回归。",
-  "signal_logic": "标的：Binance/Bybit USDT 永续 BTCUSDT、ETHUSDT。每 1 小时评估一次，仅在 8 小时资金费结算点触发。字段与计算：(1) 资金费率 z 分数：z_f = (funding_8h − rolling_mean_30d(funding_8h)) / rolling_std_30d，要求 z_f < −2.0（或 funding_8h < −0.03%）；(2) 未平仓量 24h 变化率 ΔOI_24h ≤ −10%；(3) 价格 24h 收益 ret_24h ≤ −8%；(4) 强平流：Binance forceOrder 流中 1h 多头强平名义额 > 过去 7 日中位数的 3 倍；(5) 情绪确认：alternative.me 恐慌贪婪指数 < 15。四个以上条件同时满足即开多，仓位按 4h ATR(14) 反比缩放，目标年化波动 20%。出场：资金费率 z 回到 0 以上、或持仓满 72h、或价格触及入场价 ±2×ATR(4h) 止损/止盈，以先到者为准。方向：只做多，不做空（规避下跌趋势中做空被轧空的尾部风险）。",
+  "alpha_name": "远古休眠币异动做空 BTC",
+  "hypothesis": "当十余年未动的远古地址一次性转出巨额 BTC 时，市场往往先把它当成潜在抛压来交易；但链上转账与真正的卖单之间常有数小时到数日的时滞，因此短期内的恐慌性抛售会由追逐叙事的散户和动量的跟风盘来承担，做空方赚取的是这一波情绪超调带来的收益。",
+  "signal_logic": "数据字段：①Glassnode 的 Coin Days Destroyed (CDD) 日频序列以及 Dormant Circulation (1y+ 和 7y+ 两个分档)；②CryptoQuant 的 Spent Output Age Bands (7y–10y、10y+) 中 BTC 转出量；③Binance BTCUSDT 永续合约的资金费率和 OHLCV。计算：CDD_ZS = (CDD_t − mean(CDD, 365d)) / std(CDD, 365d)；事件触发条件 = CDD_ZS > 3 且 7y+ age band 转出量 > 3,000 BTC（对应当前约 2 亿美元以上的规模），同一天内多次触发则取第一次，并进入 5 天冷却期。过滤条件：若资金费率 8h 均值处于过去 30 天的后 30% 分位（此时多头并不拥挤），则把仓位减半或不执行。持仓方向：BTCUSDT 永续做空，T 日 UTC 收盘时入场，持有 1 至 3 个交易日，T+3 收盘或触发 3% 止盈、4% 止损时离场。",
   "data_needed": [
-    "Binance Futures REST /fapi/v1/fundingRate + /fapi/v1/openInterestHist（8h 资金费率、5m/1h OI 历史）",
-    "Binance Futures WebSocket !forceOrder@arr 强平订单流（历史可用 Tardis.dev 或 Coinglass 补）",
-    "Binance/Bybit Klines（1h、4h OHLCV，用于 ATR 与收益计算）",
-    "alternative.me Fear & Greed Index API（日频）",
-    "Coinglass 全市场 24h 清算热力图（交叉验证，可选）"
+    "Glassnode API：/v1/metrics/indicators/cdd_128d（Coin Days Destroyed）与 /v1/metrics/breakdowns/sopr 或 supply/…/dormant_circulation",
+    "CryptoQuant API：Spent Output Age Bands（7y–10y、10y+）BTC 转出量",
+    "Binance USDT-M Futures REST：/fapi/v1/klines（BTCUSDT 1d）与 /fapi/v1/fundingRate（8h 资金费率）",
+    "Bybit V5 market/kline 做跨交易所稳健性校验",
+    "Blockchair / Blockstream Esplora API 做原始链上交叉验证（按地址年龄分档取数）"
   ],
-  "backtest_approach": "资产池：BTCUSDT、ETHUSDT 永续（Binance 为主，Bybit 做样本外验证）。时间：2020-01 至 2026-12，信号在 8h 结算 K 线收盘后下一根 4h 开盘成交，避免前视。成本：单边手续费 5bp + 滑点 3bp（级联期间滑点放大到 15bp 做敏感性测试）。评估指标：年化夏普（主）、最大回撤、卡玛比率、胜率、平均持仓时长、单次事件收益分布、事件数月度数（预期 20–40 次，需用 bootstrap 给置信区间）、与 buy&hold 及纯资金费率 carry 策略的相关性；分市场状态（趋势/震荡）做分层统计，避免被 2022 与 2026 两次大跌主导。",
+  "backtest_approach": "资产池：BTCUSDT 永续（Binance 为主，Bybit 交叉验证），可扩展至 ETH、ZEC 等其他主流币的事件样本，以提升样本量。时间窗口：2018-01 至 2026-11，事件窗口取 [−1, +5] 交易日。频率：日频事件研究。方法：以事件日为 T0 计算累计异常收益 CAR，并与 bootstrap 随机日基准、以及同时段 BTC 自身波动做双重对照；信号用扩展窗口（expanding window）滚动确定阈值，以避免前视偏差；止损设在 4%，同时设 3% 止盈。评估指标：事件后 1、3、5 日 CAR 的 t 统计量与胜率、年化夏普、最大回撤、Calmar、平均持仓收益成本比，以及按资金费率分位分组的条件收益。",
   "supporting_sources": [
     {
-      "title": "Bitcoin falls below $42,000, leaving leveraged traders and bitcoin-backed borrowers exposed",
-      "url": "https://www.coindesk.com/business/2026/12/04/bitcoin-falls-below-usd42-000-leaving-leveraged-traders-and-bitcoin-backed-borrowers-exposed",
-      "why": "确认 BTC 跌破 4.2 万美元、恐慌贪婪指数跌至 8、杠杆多头与抵押借贷同时进入强平区，即触发条件 (3)(5) 的现场证据"
+      "title": "$414 million of the earliest bitcoin ever mined started moving for the first time this week",
+      "url": "https://www.theblock.co/news/ecosystems/2026-12-05-414-million-of-the-earliest-bitcoin-ever-mined-started-moving-for-the-first-time-this-week-450781",
+      "why": "直接锚定了“远古休眠币首次移动”的触发条件，其规模（4.14 亿美元）与当前阈值量级一致，是最核心的事件样本定义来源。"
     },
     {
-      "title": "Margin calls are going out across the industry as bitcoin nosedives, Maple Finance says",
-      "url": "https://www.coindesk.com/business/2026/12/04/margin-calls-are-going-out-across-the-industry-as-bitcoin-nosedives-maple-finance-says",
-      "why": "全行业追缴保证金但暂无违约，说明卖压来自被动去杠杆而非基本面崩塌，支持均值回归而非趋势做空"
+      "title": "StanChart slashes bitcoin price targets, Metaplanet could sell $320 million of its BTC, and more",
+      "url": "https://www.theblock.co/newsletters/the-daily/2026-12-04-stanchart-bitcoin-price-targets-metaplanet-btc-more-crypto-news-450718",
+      "why": "说明市场正处于“潜在的 BTC 抛压”叙事中：机构下调目标价、企业可能抛售 3.2 亿美元，这解释了为何远古地址转账会被快速定价为利空，也印证了情绪超调这一假设。"
     },
     {
-      "title": "Bitcoin’s drop forces Trump Media to send $25M to cover Blockchain.com margin call: Reuters",
-      "url": "https://www.theblock.co/news/business/2026-12-04-trump-media-25-million-margin-call-blockchain-com-bitcoin-loan-450761",
-      "why": "单笔 2500 万美元紧急补保证金是典型被迫卖盘的微观样本，可用于校准强平名义额阈值"
+      "title": "Trump Media transfers $25M to cover margin call on Bitcoin-backed loan: Report",
+      "url": "https://cointelegraph.com/news/trump-media-transfers-25m-to-cover-margin-call-on-bitcoin-backed-loan-report",
+      "why": "提供了企业持币杠杆被迫减仓这一类同源的供给冲击案例，可用于构建第二个“强制卖压”事件通道，做稳健性分组检验。"
     },
     {
-      "title": "Bitcoin Crashes Below $50K as Crypto Fear Hits Record Low: What's Next?",
-      "url": "https://decrypt.co/384578/bitcoin-price-crashes-below-50k-crypto-fear-hits-record-low",
-      "why": "恐慌指数创纪录低位，提供情绪极值作为信号过滤器的实证锚点"
-    },
-    {
-      "title": "Cathie Wood’s ARK Buys $37 Million in Crypto Stocks, Bitcoin ETF as Market Crashes",
-      "url": "https://decrypt.co/384602/cathie-woods-ark-buys-37-million-crypto-stocks-bitcoin-etf",
-      "why": "逆势买盘出现说明极值处存在承接资金，是反转假设的资金面对手侧证据"
-    },
-    {
-      "title": "Bitcoin adds to plunge, falling under $46,000 for first time in nearly three years",
-      "url": "https://www.coindesk.com/markets/2026/12/04/bitcoin-adds-to-plunge-falling-under-usd50-000-for-first-time-in-nearly-three-years",
-      "why": "跨资产同日下挫，提示需把美股/宏观因子作为控制变量纳入回测分层"
+      "title": "Bitcoin rebounds to $44,600 as OpenAI, Anthropic downplay encryption threat",
+      "url": "https://www.coindesk.com/markets/2026/12/05/bitcoin-rebounds-to-usd44-600-as-openai-anthropic-downplay-encryption-threat",
+      "why": "表明当前 BTC 处于对消息敏感、容易快速反向修复的状态，支持“事件冲击后短期均值回复、情绪超调可被做空/做多利用”的时间窗口假设，也给出基准价位用于计算异常收益。"
     }
   ],
   "risk_factors": [
-    "样本量稀缺：极端资金费率+OI 骤降+强平共振的事件历史上可能仅 20–40 次，统计显著性与参数过拟合风险高",
-    "级联可能持续多日（如 2022 年 LUNA/FTX），单次 −2×ATR 止损会在真正的深跌中被反复触发，需二段式加仓规则",
-    "资金费率结构性偏移：牛市基线长期为正，z 分数阈值需按滚动窗口自适应，否则在牛市中错过事件或频繁误触发",
-    "强平订单流历史数据需第三方（Tardis/Coinglass）补全，存在延迟与交易所覆盖不全导致的信号失真",
-    "流动性在级联期急剧恶化，实际滑点可能远超 15bp，回测收益被高估"
+    "样本稀疏：符合条件的远古休眠币异动每年仅数次到十余次，t 统计量容易受个别事件主导，需要跨币种合并样本并做 bootstrap 才能得到可信结论。",
+    "方向不确定性：远古币可能转入交易所卖出，也可能只是内部钱包迁移或托管迁移，事件日的实际方向可能相反；需要用交易所流入作为二级过滤，否则信号噪声很高。",
+    "数据成本与延迟：Glassnode/CryptoQuant 的高级指标需付费订阅，并且有数小时延迟，实盘执行时可能错过 T 日收盘入场的最优窗口；此外，2024 年后 ETF 与场外市场结构的变化可能削弱这类事件的历史有效性。",
+    "监管与叙事冲击叠加：如量子安全迁移、交易所对手方风险（Binance 后量子升级、MEXC 被指协助非法交易）等消息与链上事件同时发生时，收益归因难以分离。"
   ],
   "confidence": "medium",
-  "confidence_reason": "资金费率极值反转在 BTC 上已有较多公开实证支持，且今日新闻给出清晰的事件窗口与对手盘来源；但极端事件样本过少、以及强平流历史数据获取成本高，限制了统计稳健性。",
-  "quick_start": "用 ccxt 拉取 Binance 永续历史资金费率与 OI，先做单因子事件研究：python -c \"import ccxt,pandas as pd; ex=ccxt.binanceusdm(); fr=pd.DataFrame(ex.fetch_funding_rate_history('BTC/USDT:USDT',since=ex.parse8601('2020-01-01T00:00:00Z'),limit=1000)); print(fr.tail())\"，随后拼接 4h OHLCV 计算 ret_24h 与 ATR，标记 z_f<−2 且 ret_24h<−8% 的日期，画出未来 8h/24h/72h 收益分布，先确认方向性再补 OI 与强平流做多条件过滤。",
+  "confidence_reason": "“远古币移动 → 短期负收益”在业界有大量轶事性支持，数据字段（CDD、Age Bands）也成熟且可获取，但事件样本稀疏、方向不可预先判定，需要先做历史样本盘点才能确认统计显著性。",
+  "quick_start": "第一步先用 Binance 数据搭好价格框架，再用 Python 拉取 CDD 事件：`pd.read_csv('https://api.glassnode.com/v1/metrics/indicators/cdd_128d?a=BTC&api_key=XXX&s=2018-01-01')` 计算 365 日滚动 Z 分数，筛出 Z>3 的日期；同时用 `requests.get('https://fapi.binance.com/fapi/v1/klines', params={'symbol':'BTCUSDT','interval':'1d','startTime':...})` 拉取日线，然后对每个事件日计算 T+1 至 T+5 的累计收益与胜率，先用 30 分钟内能得到的事件清单和粗统计判断方向是否存在，再决定是否投入链上付费数据做精细化。",
   "model": "deepseek-reasoner",
-  "date": "2026-12-05",
-  "generated_at": "2026-12-05T04:15:00Z"
+  "date": "2026-12-06",
+  "generated_at": "2026-12-06T03:46:14Z"
 }
