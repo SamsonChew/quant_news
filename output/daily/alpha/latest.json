@@ -1,52 +1,58 @@
 {
-  "alpha_name": "交易所冷钱包轮换假流入反转",
-  "hypothesis": "链上监控把交易所内部冷钱包轮换误判为‘巨额流入交易所=抛压’，跟风做空的对手盘在1–3天内被证伪，价格回到基本面锚定。",
-  "signal_logic": "数据字段：链上BTC转账（单笔≥1000 BTC）、发送地址所属交易所集群（Binance/Coinbase/OKX）、接收地址年龄（首次出现距今<7天）、7天内是否与交易所热钱包共同花费（co-spend判定内部轮换）。计算：日度净流入 NF_raw = Σ流入交易所 − Σ流出交易所；调整口径 NF_adj = NF_raw − Σ内部轮换流量（轮换记为0）。触发条件（日频，UTC 00:00结算）：① NF_raw 的 30日滚动 Z 值 > +2，且 ② NF_adj 的同口径 Z 值 < +0.5，且 ③ 该日 BTC 永续 8h 资金费率 < 0（空头拥挤）→ 判定为‘假流入日’，做多 BTCUSDT 永续；反向条件（NF_adj Z > +2 且非轮换）作为对照做空组。持仓方向：做多，持有 24–72h 或资金费率转正后平仓。",
+  "alpha_name": "企业金库清仓投降反转",
+  "hypothesis": "上市公司清空比特币储备属于被迫的现货抛售（GameStop 以低于成本 20% 卖出）；对手方是追跌的情绪化卖单，以及因流动性稀薄而被放大的做市商库存风险。抛压执行完毕后，价格与资金费率会出现过度反应式反转。",
+  "signal_logic": "信号频率为事件驱动，逐个事件计算。①事件定义：监测 SEC EDGAR 8-K、公司新闻稿、CoinDesk/The Block 快讯，识别“上市公司宣布清仓或大幅减持 BTC 储备”的事件，并记录公告时间戳 t0（用 UTC 分钟级时间），以及披露的币量和均价。②冲击度量：用 Binance/Bybit BTCUSDT 永续 1m K 线计算 t0 到 t0+60m、t0+24h 的超额收益 CAR（以同期 BTC 现货、Coinbase 溢价指数为基准做市场调整），并同步读取资金费率 fr、未平仓量 OI 与现货-永续基差 basis。③触发条件：CAR(0,+24h) < -2% 且 OI 下降 >5% 且 fr 由正转负（多头被清洗），在 t0+24h 收盘建多；若公告后 24h 内 CAR > 0 或 OI 未降，视为已定价、不交易。④持仓方向与退出：做多 BTCUSDT 永续，持有 3 至 7 个交易日，或至 fr 回到事件前 20 日均值、CAR 回补至 0 平仓；若继续下跌 3%（相对建仓价）止损，若持有到第 7 日无论盈亏都平仓。⑤叠加过滤：当事件日 BTC 永续盘口 1% 深度低于过去 30 日 20 分位（流动性稀薄）时，信号权重加倍，回测中单独分层。",
   "data_needed": [
-    "Arkham Intelligence API / Dune Analytics：Binance 冷钱包集群地址标签与 BTC 大额转账明细（含首次出现时间、co-spend 图）",
-    "Binance USDT 永续 BTCUSDT 1h OHLCV + 资金费率 + 未平仓合约（ccxt 或 Binance Futures API）",
-    "CryptoQuant 交易所净流入/储备（作为 NF_raw 对照口径）",
-    "Alternative.me Fear & Greed Index（用于分层：仅在 F&G < 25 时加仓）"
+    "Binance Futures / Bybit BTCUSDT 永续 1m 与 1h OHLCV、fundingRate 历史、openInterest 历史（REST: /fapi/v1/klines, /fapi/v1/fundingRate, /futures/data/openInterestHist）",
+    "Binance 现货 BTCUSDT 1m K 线与 aggTrades（用于计算 CVD 与真实卖压），以及 Coinbase BTC-USD 溢价指数（作为市场调整基准）",
+    "SEC EDGAR full-text search API（8-K/10-Q 关键词 “bitcoin treasury”“disposition”）+ 公司新闻稿抓取，用于生成事件时间戳与币量",
+    "Arkham / Glassnode 标注的企业金库地址链上流入交易所数据（用于验证抛售是否已实际执行，也可作为替代触发条件）",
+    "盘口深度数据：Binance depth snapshot 或 Tardis 历史 orderbook，用于计算事件日 1% 深度分位（流动性过滤层）"
   ],
-  "backtest_approach": "资产池：Binance USDT 永续 BTCUSDT、ETHUSDT（主）；SOLUSDT 作外样本验证。时间窗口：2021-01 至 2026-12，信号日频生成，执行用 1h K线在信号后下一根 1h 开盘进场。样本分组：假流入组 vs 真流入组（NF_raw Z>2 且 NF_adj Z>2）vs 随机对照组。止损：进场价 −3% 硬止损，或持仓 72h 强制平仓；单次风险敞口 ≤ 组合 10%。评估指标：事件窗口 CAR(1/3/7d)、胜率、年化夏普（对比同期 buy&hold）、最大回撤、信息系数 IC（NF_raw vs NF_adj 对 24h/72h 收益的 rank IC 差值）、Newey-West t 统计量。另做安慰剂检验：随机抽取同等数量非轮换日作为对照。",
+  "backtest_approach": "资产池：BTCUSDT 永续为主，对照 ETHUSDT 永续做安慰剂检验。时间段：2020-01 至 2026-12，事件样本取公开披露的上市公司金库减持（MSTR、Tesla、GameStop、Metaplanet、Semler、Mara 持仓变动等），目标 15 个以上事件。频率：事件驱动，持有期 1、3、7 天三档分别回测。回测框架：事件研究 + 面板回归，控制 BTC 当期趋势（20 日动量）与 VIX/美元指数。止损：建仓价下方 3% 硬止损，同时设时间止损 7 天。评估指标：事件窗口 CAR 的 t 统计量、年化夏普、最大回撤、胜率、盈亏比、与 BTC 买入持有的相关性；分层报告在“深度稀薄事件”和“深度正常事件”中的表现差异，检验流动性放大假设。另做安慰剂：随机选取非事件日 24h 窗口 1000 次，检验 CAR 分布是否显著不同。",
   "supporting_sources": [
     {
-      "title": "Binance Moves $15 Billion in Bitcoin to New Wallets Amid AI, Quantum Security Fears",
-      "url": "https://decrypt.co/384764/binance-moves-15-billion-bitcoin-wallets-ai-quantum-security-fears",
-      "why": "本次 34 万枚 BTC 冷钱包地址轮换是‘假流入’信号的直接现实样本，会污染所有以交易所净流入为核心的链上因子"
+      "title": "GameStop exits its entire bitcoin position at nearly 20% below purchase price",
+      "url": "https://www.coindesk.com/business/2026/12/08/gamestop-exits-all-of-its-bitcoin-position-at-nearly-20-below-purchase-price",
+      "why": "提供核心事件样本：亏损 20% 清仓说明卖出是非自愿的，符合“被迫抛售导致过度下跌”的假设前提"
     },
     {
-      "title": "Tornado Cash bleeds $44M after Ethereum’s cryptography warning",
-      "url": "https://cointelegraph.com/news/tornado-cash-bleeds-44m-after-ethereums-cryptography-warning?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-      "why": "证明安全叙事冲击会引发链上大额迁移，这类迁移同样会被误读为方向性资金流，验证‘结构性迁移≠抛压’的假设"
+      "title": "GameStop empties bitcoin treasury, selling 3,858 BTC at $85,200 per coin",
+      "url": "https://www.theblock.co/news/business/2026-12-08-gamestop-exits-bitcoin-treasury-452545",
+      "why": "给出精确的币量、均价与执行方式（现货 3.287 亿美元 + 期权了结），可直接用于量化冲击规模与事件时间戳标注"
     },
     {
-      "title": "Ethereum Foundation warns Tornado Cash users to withdraw funds, but $400 million remains",
-      "url": "https://www.coindesk.com/tech/2026/12/08/ethereum-foundation-warns-tornado-cash-users-to-withdraw-funds-but-usd400-million-remains",
-      "why": "说明大额链上移动多由安全/合规驱动的地址迁移造成，而非交易意愿，是‘流量口径清洗’的直接论据"
+      "title": "Bitcoin consolidates near $47K as traders await Fed’s tone on rates",
+      "url": "https://cointelegraph.com/markets/bitcoin-consolidates-47k-traders-feds-tone-rates?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "Talos 指出流动性稀薄会放大决议后波动，支持“稀薄盘口放大抛售冲击、之后反转更强”的分层过滤设计"
     },
     {
-      "title": "Bitcoin Bounces as Crypto Market Fear Hits All-Time High: Is the Worst Over?",
-      "url": "https://decrypt.co/384686/bitcoin-price-bounces-crypto-market-fear-all-time-high",
-      "why": "恐慌极值叠加负资金费率是均值回归的放大器，用于信号分层与提高假流入反转的胜率"
+      "title": "Crypto trading firm Amber Group is looking for a buyer ‘well below’ previous valuation",
+      "url": "https://www.coindesk.com/business/2026/12/09/crypto-trading-firm-amber-group-looking-for-a-buyer-at-well-below-previous-valuation",
+      "why": "做市商承压或退出，意味着订单簿深度下降、吸收大额抛售的能力减弱，强化流动性稀薄这一条件"
     },
     {
-      "title": "Can Bitcoin ETFs meet redemptions during a quantum upgrade?",
-      "url": "https://cointelegraph.com/news/can-bitcoin-etfs-meet-redemptions-during-a-quantum-upgrade?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-      "why": "ETF in-kind 赎回（20.4 亿美元）同样造成托管地址间转移，是必须纳入 NF_adj 清洗的第三类污染源"
+      "title": "Nexo eyes 2 crypto exchange deals before year-end as funding tightens",
+      "url": "https://cointelegraph.com/news/nexo-two-crypto-exchange-deals-year-end-2026-funding-tightens?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "行业融资收紧、整合启动，说明当前处于去杠杆阶段，企业金库清仓是结构性而非孤立行为，事件样本可持续获取"
+    },
+    {
+      "title": "How a 50 BTC transfer sparked a dispute over Polymarket's $21 million 'Satoshi moves bitcoin' bet",
+      "url": "https://www.coindesk.com/markets/2026/12/09/how-a-50-btc-transfer-sparked-a-dispute-over-polymarket-s-usd21-million-satoshi-moves-bitcoin-bet",
+      "why": "显示单笔大额转账或消息就能推动赔率与价格剧烈波动，佐证大额现货冲击会造成短期定价错位（为本 alpha 的超额收益来源提供旁证）"
     }
   ],
   "risk_factors": [
-    "地址标签错误或集群识别不全，导致‘内部轮换’被错分，信号退化；Binance 新地址未及时被 Arkham/Dune 收录会造成样本缺失",
-    "事件稀有（估计每年 5–15 次假流入日），统计功效弱，回测容易过拟合，需严格做安慰剂与外样本",
-    "轮换后资金可能真的流向托管/OTC 卖出（如 ETF in-kind 赎回），假流入与真抛压混淆",
-    "宏观主导（美联储加息风险、恐慌创历史新高）时，短期反转信号可能被趋势压制，止损频繁触发",
-    "链上数据延迟（Arkham/Dune 更新滞后数十分钟至数小时）导致实盘执行滑点与信号错位"
+    "样本量极小：企业金库清仓事件稀少（目标 15 个事件已经偏乐观），统计功效低，容易过拟合，需要用随机窗口做安慰剂检验",
+    "公告滞后：8-K 或新闻稿披露通常晚于实际链上卖出，事件窗口可能捕捉不到真实冲击，会导致 CAR 低估或误判方向；需用 Arkham 链上监控做事件前移修正",
+    "宏观混淆：今日正逢 FOMC 利率决议，事件窗口内的反转可能被宏观行情吞没，必须在回归中控制 FOMC 日期与宏观因子，否则归因错误",
+    "流动性与执行风险：稀薄盘口下永续滑点与资金费率成本可能吃掉反转收益，需计入 taker 费 + 双边滑点 5bp 以上",
+    "机制变化：若后续采用期权或场外了结（GameStop 部分仓位即通过期权），价格路径会提前泄露，事件研究的事件定义将失效"
   ],
   "confidence": "medium",
-  "confidence_reason": "今日出现 150 亿美元级别的真实轮换事件，且链上标签数据公开可查，逻辑清晰；但历史同类事件稀少、标签质量依赖第三方，样本量与数据偏差是主要局限。",
-  "quick_start": "第一步（30分钟）：用 Dune SQL 拉取 Binance 冷钱包集群近 30 天大额转账，SELECT from_address, to_address, value/1e8 AS btc, block_time FROM bitcoin.transactions WHERE value/1e8 >= 1000 AND block_time >= now() - interval '30' day AND from_address IN (SELECT address FROM labels.addresses WHERE name LIKE '%Binance%')，并用 Arkham API 对接收地址做 first_seen 与实体标签回填；第二步：ccxt 拉 Binance BTCUSDT 永续 1h K线 —— ccxt.binance().fetch_ohlcv('BTC/USDT:USDT','1h',since=1609459200000)，按 UTC 日聚合后计算 NF_raw/NF_adj 的 30 日 Z 值，标注 2026-12-08 为事件日，先做单事件 CAR 检验确认方向。",
+  "confidence_reason": "逻辑清晰且有明确可测的数据链路（公告时间戳 + 永续 OHLCV/资金费率/OI），但事件样本稀疏且与 FOMC 宏观窗口重叠，统计显著性与可复现性存在真实不确定性。",
+  "quick_start": "今天就能跑第一步：用 ccxt 或直接 REST 拉取 Binance BTCUSDT 永续 1m K 线 + fundingRate + openInterestHist，覆盖 2026-12-07 至 2026-12-10；定位 GameStop 公告时间戳 t0（CoinDesk/The Block 发布时间对齐到 UTC 分钟），计算 CAR(t0, t0+60m) 与 CAR(t0, t0+24h)、OI 变化率、fr 符号翻转，确认是否符合“CAR<-2% 且 OI 下降 >5% 且 fr 转负”的触发条件；同时用 /fapi/v1/depth 快照估算当日 1% 深度分位，作为流动性分层的第一条样本。代码骨架：pandas 读取 klines -> 重采样 -> 以 Coinbase BTC-USD 同窗口收益率做基准 -> 计算超额累计收益与 t 统计量。",
   "model": "deepseek-reasoner",
-  "date": "2026-12-08",
-  "generated_at": "2026-12-08T08:24:41Z"
+  "date": "2026-12-09",
+  "generated_at": "2026-12-09T07:43:06Z"
 }
