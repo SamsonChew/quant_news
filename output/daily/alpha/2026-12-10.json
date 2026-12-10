@@ -1,0 +1,51 @@
+{
+  "alpha_name": "稳定币大额转账异常预警脱锚",
+  "hypothesis": "做市商与发行方在脱锚前会用大额或匿名地址抢先调仓，而链上转账是公开的，因此散户和慢速做市商是延迟反应的一方，可利用其信息时滞。",
+  "signal_logic": "数据字段：以太坊与 Tron 上 USDT/USDC 的 Transfer 事件，包括 from、to、value、区块时间；标注地址类型，即发行方 Treasury、CEX 热钱包、新地址或匿名地址（首次出现或历史交互少于 3 次）。计算方式：按 1 小时窗口统计 value 不低于 100 万美元的大额转账笔数 L_t 与匿名大额笔数 A_t；分别对过去 30 天同一时段的均值与标准差做 z-score，得到 zL_t、zA_t；合成异常分 S_t = 0.6*zA_t + 0.4*zL_t。触发条件：S_t 不低于 2.5，且过去 1 小时内 USDT/USDC 在 Curve 3pool 或 Uniswap v3 的偏离度不低于 8bp（即开始脱锚）；同时，交易所稳定币净流入为正。持仓方向：触发后做空 BTC 永续，若需现货中性则做空 USDT/USD（或 Curve 池 LP 反向对冲），持有 4h、12h、24h 三档，触发后 12 小时无二次触发则强制平仓。",
+  "data_needed": [
+    "以太坊 archive 节点 eth_getLogs（USDT 0xdAC17F958D2ee523a2206206994597C13D831ec7 / USDC 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48 的 Transfer topic），以及 Dune Analytics 的 stablecoin transfer 表",
+    "Tron Grid API 的 TRC20 USDT 转账流（补充亚洲时段大额资金）",
+    "Curve 3pool / Uniswap v3 USDC-USDT 池子分钟级价格与 TVL（The Graph 或链上直接读取）",
+    "Binance / Bybit USDT 本位 BTC 永续 1h OHLCV 与资金费率（ccxt 拉取）"
+  ],
+  "backtest_approach": "资产池：BTCUSDT、ETHUSDT 永续（Binance 与 Bybit 双所交叉验证），另加 Curve 3pool 做脱锚收益腿。时间段：2021-01 至 2026-11（覆盖 2022 年 5 月 UST 崩盘、2023 年 3 月 USDC 硅谷银行脱锚两次极端样本做样本外检验）。频率：1 小时信号、逐笔事件触发，持仓 4h/12h/24h 做参数敏感性。成本：单边 5bp 手续费加 2bp 滑点。止损：单笔浮亏 2% 或脱锚偏离度回归至 3bp 以内即刻平仓。评估指标：年化夏普、最大回撤、胜率、盈亏比、触发次数与平均持有收益、与 BTC 多头策略的相关性（验证是否为独立风险因子）。",
+  "supporting_sources": [
+    {
+      "title": "Understanding Stablecoin Depegging through Role-Aware Fund Flow Analysis",
+      "url": "http://arxiv.org/abs/2612.14298v1",
+      "why": "直接给出核心实证：4599 万笔 USDT/USDC 转账中，脱锚前大额与匿名转账异常更频繁，可作为链上预警信号，是本 Alpha 的信号来源"
+    },
+    {
+      "title": "Live updates: Bitcoin trades below $48,000 as markets brace for CPI after Fed hike",
+      "url": "https://www.coindesk.com/business/2026/12/10/live-updates-bitcoin-slips-under-usd48-000-as-traders-brace-for-cpi-after-fed-hike",
+      "why": "显示当前市场处于高波动、事件驱动的风险出清阶段，稳定币异常引发的风险规避空头有较大兑现空间，也提示需剔除 CPI 等宏观事件重叠样本"
+    },
+    {
+      "title": "Bitcoin falls below $48,000 ahead of U.S. CPI inflation report",
+      "url": "https://www.coindesk.com/markets/2026/12/10/bitcoin-falls-back-to-usd49-000-ahead-of-u-s-cpi-inflation-report",
+      "why": "验证 BTC 在流动性冲击下与风险资产同向下跌，支持用 BTC 永续作为稳定币脱锚的做空表达标的"
+    },
+    {
+      "title": "UK's Nscale pauses construction on $45 billion Anthropic data center, sending risk markets lower",
+      "url": "https://www.coindesk.com/markets/2026/12/09/uk-s-nscale-pauses-construction-on-usd45-billion-anthropic-data-center-sending-risk-markets-lower",
+      "why": "单条消息即可让 BTC 下跌 2%，说明风险规避交易在当前环境反应快、胜率高，同时必须作为回测中的混淆事件加以控制"
+    },
+    {
+      "title": "AI Productivity Gains Won’t Prevent More Rate Hikes, Fed Chair Says",
+      "url": "https://decrypt.co/384925/ai-productivity-gains-rate-hikes-fed",
+      "why": "加息预期强化环境下，稳定币赎回压力更大，脱锚预警后的空头收益弹性更高，提供宏观背景与分状态回测依据"
+    }
+  ],
+  "risk_factors": [
+    "链上数据延迟：区块确认与索引服务（Dune）通常滞后数分钟至数十分钟，实盘触发可能晚于论文统计口径，削弱 edge",
+    "假阳性：交易所内部钱包整理、Tether Treasury 例行增发或销毁会被误判为大额异常，需地址白名单过滤，否则触发频率过高、手续费侵蚀严重",
+    "样本稀薄：真正脱锚事件极少（数年个位数至十数起），统计显著性弱，回测易过拟合，且极端事件期间流动性枯竭导致滑点远超假设",
+    "监管与做空渠道风险：稳定币脱锚期间交易所可能提高保证金或限制做空，USDT/USD 现货做空渠道受限"
+  ],
+  "confidence": "medium",
+  "confidence_reason": "有明确的学术实证与大额转账数据可获取，但脱锚事件样本极度稀疏，信号到价格的传导时滞和假阳性率需要在实盘前用历史极端样本严格验证。",
+  "quick_start": "今天先用 Python 加 ccxt 拉取 Binance BTCUSDT 永续 2021 年至今的 1h K 线作为基准收益序列；同时用 Dune 现成查询（或自写 SQL）在 ethereum.transactions/token transfers 表拉取 USDT/USDC value 不低于 100 万的逐日笔数，先做日频粗版：计算 30 日滚动 z-score，画出与 BTC 未来 1-3 日收益的散点及分层均值，若高分位对应显著负收益则进入小时频精化。",
+  "model": "deepseek-reasoner",
+  "date": "2026-12-10",
+  "generated_at": "2026-12-10T11:18:26Z"
+}
