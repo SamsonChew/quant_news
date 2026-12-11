@@ -1,51 +1,51 @@
 {
-  "alpha_name": "稳定币大额转账异常预警脱锚",
-  "hypothesis": "做市商与发行方在脱锚前会用大额或匿名地址抢先调仓，而链上转账是公开的，因此散户和慢速做市商是延迟反应的一方，可利用其信息时滞。",
-  "signal_logic": "数据字段：以太坊与 Tron 上 USDT/USDC 的 Transfer 事件，包括 from、to、value、区块时间；标注地址类型，即发行方 Treasury、CEX 热钱包、新地址或匿名地址（首次出现或历史交互少于 3 次）。计算方式：按 1 小时窗口统计 value 不低于 100 万美元的大额转账笔数 L_t 与匿名大额笔数 A_t；分别对过去 30 天同一时段的均值与标准差做 z-score，得到 zL_t、zA_t；合成异常分 S_t = 0.6*zA_t + 0.4*zL_t。触发条件：S_t 不低于 2.5，且过去 1 小时内 USDT/USDC 在 Curve 3pool 或 Uniswap v3 的偏离度不低于 8bp（即开始脱锚）；同时，交易所稳定币净流入为正。持仓方向：触发后做空 BTC 永续，若需现货中性则做空 USDT/USD（或 Curve 池 LP 反向对冲），持有 4h、12h、24h 三档，触发后 12 小时无二次触发则强制平仓。",
+  "alpha_name": "极端周连跌后BTC反转因子",
+  "hypothesis": "BTC 已连续九周下跌，累计跌幅约 46%，接近历史最长周线连跌纪录；此时恐慌性抛售和杠杆强平形成了动量资金的拥挤空头，一旦价格不再创新低、重新站上关键位，空头回补和长期配置资金就会推动均值回归式反弹，对手盘主要是动量跟随者和被迫去杠杆的多头。",
+  "signal_logic": "数据字段：币安 BTCUSDT 永续合约的周线 OHLCV、日线收盘价、资金费率与未平仓合约（OI）。计算方式：1）计算连续周线收阴的周数 n，以及从区间高点起的累计回撤 d；2）当 n>=6 且 d<=-35% 时，进入候选状态；3）触发条件为价格连续两个交易日收盘突破过去 10 个交易日最高点，且这一突破出现在候选状态内，同时资金费率转正或企稳；如果在候选状态内再创新低，则取消候选。持仓方向：触发后做多 BTC 永续，或用 2 倍杠杆持有现货/永续多单。持仓周期为 2-4 周，周频监控、日频执行；当周线收盘重新跌破前低时止损离场。",
   "data_needed": [
-    "以太坊 archive 节点 eth_getLogs（USDT 0xdAC17F958D2ee523a2206206994597C13D831ec7 / USDC 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48 的 Transfer topic），以及 Dune Analytics 的 stablecoin transfer 表",
-    "Tron Grid API 的 TRC20 USDT 转账流（补充亚洲时段大额资金）",
-    "Curve 3pool / Uniswap v3 USDC-USDT 池子分钟级价格与 TVL（The Graph 或链上直接读取）",
-    "Binance / Bybit USDT 本位 BTC 永续 1h OHLCV 与资金费率（ccxt 拉取）"
+    "币安 USDⓈ-M BTCUSDT 永续合约 OHLCV（1d/1w）与资金费率历史（fapi/v1/fundingRate）",
+    "币安 BTCUSDT 未平仓合约历史（futures/data/openInterestHist）与多空账户比",
+    "CoinDesk 或 CoinGecko 的 BTC 周线收盘价，用于交叉验证连跌周数"
   ],
-  "backtest_approach": "资产池：BTCUSDT、ETHUSDT 永续（Binance 与 Bybit 双所交叉验证），另加 Curve 3pool 做脱锚收益腿。时间段：2021-01 至 2026-11（覆盖 2022 年 5 月 UST 崩盘、2023 年 3 月 USDC 硅谷银行脱锚两次极端样本做样本外检验）。频率：1 小时信号、逐笔事件触发，持仓 4h/12h/24h 做参数敏感性。成本：单边 5bp 手续费加 2bp 滑点。止损：单笔浮亏 2% 或脱锚偏离度回归至 3bp 以内即刻平仓。评估指标：年化夏普、最大回撤、胜率、盈亏比、触发次数与平均持有收益、与 BTC 多头策略的相关性（验证是否为独立风险因子）。",
+  "backtest_approach": "资产池：BTCUSDT 永续为主，另用 ETHUSDT、SOLUSDT 做同因子验证。时间窗口：2018-01 至 2026-12 全样本，重点看 2018Q4、2022Q2-Q3、2024 等历史长连跌段。频率：周线择时、日频执行。止损：入场后收盘跌破入场日之前 20 日最低价即离场，或固定 -8% 硬止损；止盈：持有满 20 个交易日，或自入场高点回撤 10% 离场。评估指标：年化收益、夏普、最大回撤、胜率、盈亏比、Calmar，以及相对于 buy&hold 的超额；另做分段与参数敏感性（连跌周数阈值 5/6/7，回撤阈值 -30%/-35%/-40%）。",
   "supporting_sources": [
     {
-      "title": "Understanding Stablecoin Depegging through Role-Aware Fund Flow Analysis",
-      "url": "http://arxiv.org/abs/2612.14298v1",
-      "why": "直接给出核心实证：4599 万笔 USDT/USDC 转账中，脱锚前大额与匿名转账异常更频繁，可作为链上预警信号，是本 Alpha 的信号来源"
+      "title": "Bitcoin nears record losing streak as quantum computing, AI selloff weigh on crypto",
+      "url": "https://www.coindesk.com/markets/2026/12/11/bitcoin-nears-record-losing-streak-as-quantum-computing-ai-selloff-weigh-on-crypto",
+      "why": "明确给出九周连跌、蒸发约 46%、跌破 46,492 美元即刷新最长周线连跌纪录，是本因子连跌周数与回撤阈值的直接参数来源。"
     },
     {
-      "title": "Live updates: Bitcoin trades below $48,000 as markets brace for CPI after Fed hike",
-      "url": "https://www.coindesk.com/business/2026/12/10/live-updates-bitcoin-slips-under-usd48-000-as-traders-brace-for-cpi-after-fed-hike",
-      "why": "显示当前市场处于高波动、事件驱动的风险出清阶段，稳定币异常引发的风险规避空头有较大兑现空间，也提示需剔除 CPI 等宏观事件重叠样本"
+      "title": "Bitcoin drops nearly 5% to $46,700 as AI fears hammer Asian tech stocks",
+      "url": "https://www.coindesk.com/markets/2026/12/11/bitcoin-drops-nearly-5-to-usd46-700-as-ai-fears-hammer-asian-tech-stocks",
+      "why": "说明下跌由外部风险偏好收缩（AI 泡沫疑虑、亚洲科技股）驱动而非链上基本面，支持“恐慌性超卖后均值回归”的假设。"
     },
     {
-      "title": "Bitcoin falls below $48,000 ahead of U.S. CPI inflation report",
-      "url": "https://www.coindesk.com/markets/2026/12/10/bitcoin-falls-back-to-usd49-000-ahead-of-u-s-cpi-inflation-report",
-      "why": "验证 BTC 在流动性冲击下与风险资产同向下跌，支持用 BTC 永续作为稳定币脱锚的做空表达标的"
+      "title": "Bitcoin Falls Below $48,000 as Sticky US Inflation Rattles Global Markets",
+      "url": "https://decrypt.co/384952/bitcoin-price-below-48000-sticky-us-inflation",
+      "why": "提供宏观利率预期这一驱动因素，可用于设定事件过滤条件（通胀数据日前后不新开仓）以及解释反弹的宏观触发。"
     },
     {
-      "title": "UK's Nscale pauses construction on $45 billion Anthropic data center, sending risk markets lower",
-      "url": "https://www.coindesk.com/markets/2026/12/09/uk-s-nscale-pauses-construction-on-usd45-billion-anthropic-data-center-sending-risk-markets-lower",
-      "why": "单条消息即可让 BTC 下跌 2%，说明风险规避交易在当前环境反应快、胜率高，同时必须作为回测中的混淆事件加以控制"
+      "title": "Live news: Oil slides 4% on Iran peace hopes as bitcoin hovers near $47,000",
+      "url": "https://www.coindesk.com/markets/2026/12/11/live-news-oil-slides-4-as-bitcoin-trades-around-usd48-000",
+      "why": "跨资产风险偏好切换的同步快照，支持把原油、美元指数作为辅助确认信号，并说明 BTC 当前处于极端悲观定价区。"
     },
     {
-      "title": "AI Productivity Gains Won’t Prevent More Rate Hikes, Fed Chair Says",
-      "url": "https://decrypt.co/384925/ai-productivity-gains-rate-hikes-fed",
-      "why": "加息预期强化环境下，稳定币赎回压力更大，脱锚预警后的空头收益弹性更高，提供宏观背景与分状态回测依据"
+      "title": "Triple-leveraged Bitcoin ETF sheds 16.5% on first day of trading",
+      "url": "https://cointelegraph.com/news/triple-leveraged-bitcoin-etf-sheds-first-day-trading?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "表明杠杆产品扩容会放大 BTC 下行波动与强制去杠杆压力，这正是空头拥挤、反转弹性增大的微观结构原因。"
     }
   ],
   "risk_factors": [
-    "链上数据延迟：区块确认与索引服务（Dune）通常滞后数分钟至数十分钟，实盘触发可能晚于论文统计口径，削弱 edge",
-    "假阳性：交易所内部钱包整理、Tether Treasury 例行增发或销毁会被误判为大额异常，需地址白名单过滤，否则触发频率过高、手续费侵蚀严重",
-    "样本稀薄：真正脱锚事件极少（数年个位数至十数起），统计显著性弱，回测易过拟合，且极端事件期间流动性枯竭导致滑点远超假设",
-    "监管与做空渠道风险：稳定币脱锚期间交易所可能提高保证金或限制做空，USDT/USD 现货做空渠道受限"
+    "连跌可能延续而非反转：一旦周线收盘跌破 46,492 美元并刷新纪录，因子会持续逆势，需要严格的止损与仓位上限",
+    "量子计算与 Ledger/Taproot 安全事件属于尾部叙事风险，可能引发非价格驱动的额外抛售，使技术触发信号失效",
+    "样本稀缺：历史上周线连跌 >=6 周的案例极少（约个位数），回测统计显著性低，容易过拟合阈值",
+    "资金费率与 OI 数据在 2018-2019 早期颗粒度不足，可能导致样本区间前后不一致",
+    "杠杆 ETF 与衍生品放大波动，止损滑点与强平风险高于现货"
   ],
   "confidence": "medium",
-  "confidence_reason": "有明确的学术实证与大额转账数据可获取，但脱锚事件样本极度稀疏，信号到价格的传导时滞和假阳性率需要在实盘前用历史极端样本严格验证。",
-  "quick_start": "今天先用 Python 加 ccxt 拉取 Binance BTCUSDT 永续 2021 年至今的 1h K 线作为基准收益序列；同时用 Dune 现成查询（或自写 SQL）在 ethereum.transactions/token transfers 表拉取 USDT/USDC value 不低于 100 万的逐日笔数，先做日频粗版：计算 30 日滚动 z-score，画出与 BTC 未来 1-3 日收益的散点及分层均值，若高分位对应显著负收益则进入小时频精化。",
+  "confidence_reason": "超卖反转在加密市场有较稳定的历史溢价，且当前连跌幅度与记录临界点提供了明确可量化的触发参数；但极端连跌样本极少、宏观与安全事件驱动可能使“这次不一样”，因此仅给中等信心。",
+  "quick_start": "今天先跑通数据：用币安公开接口拉周线与资金费率，`python -c \"import requests,pandas as pd; u='https://fapi.binance.com/fapi/v1/klines'; d=requests.get(u,params={'symbol':'BTCUSDT','interval':'1w','limit':500}).json(); df=pd.DataFrame(d,columns=['t','o','h','l','c','v','ct','qv','n','tb','tq','ig']); df['c']=df['c'].astype(float); df['down']=df['c']<df['o']; df['streak']=df['down'].groupby((~df['down']).cumsum()).cumsum(); print(df[['t','c','streak']].tail(15))\"`，确认当前连跌周数与历史分布，再叠加日线 10 日新高突破作为入场信号，做 2018 年至今的向量化回测。",
   "model": "deepseek-reasoner",
-  "date": "2026-12-10",
-  "generated_at": "2026-12-10T11:18:26Z"
+  "date": "2026-12-11",
+  "generated_at": "2026-12-11T12:08:13Z"
 }
