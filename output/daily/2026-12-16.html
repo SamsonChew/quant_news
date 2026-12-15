@@ -1,0 +1,1086 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>samson 量化情报台 - 2026-12-16</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --panel: #ffffff;
+      --ink: #202124;
+      --muted: #5f6368;
+      --line: #dadce0;
+      --blue: #1a73e8;
+      --red: #ea4335;
+      --yellow: #fbbc04;
+      --green: #34a853;
+      --blue-soft: #e8f0fe;
+      --green-soft: #e6f4ea;
+      --yellow-soft: #fef7e0;
+      --red-soft: #fce8e6;
+      --shadow: 0 1px 2px rgba(60, 64, 67, 0.16), 0 8px 24px rgba(60, 64, 67, 0.10);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at top left, rgba(66, 133, 244, 0.07), transparent 30%),
+        radial-gradient(circle at top right, rgba(251, 188, 4, 0.08), transparent 26%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Google Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) minmax(280px, 620px);
+      gap: 24px;
+      align-items: center;
+      padding: 16px 32px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(18px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand h1 {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand h1::before {
+      content: "";
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background:
+        conic-gradient(from 0deg, var(--blue) 0 25%, var(--red) 0 50%, var(--yellow) 0 75%, var(--green) 0 100%);
+      box-shadow: inset 0 0 0 7px #fff;
+    }
+
+    .date-pill {
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 170px 170px 150px;
+      gap: 10px;
+    }
+
+    .control {
+      height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel);
+      color: var(--ink);
+      padding: 0 12px;
+      outline: none;
+    }
+
+    .control:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.14);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 260px minmax(420px, 1fr) 420px;
+      gap: 22px;
+      padding: 24px 32px 36px;
+    }
+
+    .rail,
+    .detail {
+      position: sticky;
+      top: 86px;
+      height: calc(100vh - 112px);
+      overflow: auto;
+    }
+
+    .rail,
+    .detail,
+    .feed {
+      min-width: 0;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      padding: 12px;
+      box-shadow: 0 1px 2px rgba(60, 64, 67, 0.08);
+    }
+
+    .metric:nth-child(1) { border-top: 3px solid var(--blue); }
+    .metric:nth-child(2) { border-top: 3px solid var(--red); }
+    .metric:nth-child(3) { border-top: 3px solid var(--yellow); }
+    .metric:nth-child(4) { border-top: 3px solid var(--green); }
+
+    .metric b {
+      display: block;
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .metric span {
+      display: block;
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .section-label {
+      margin: 18px 0 8px;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .category-list {
+      display: grid;
+      gap: 7px;
+    }
+
+    .category-button {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      width: 100%;
+      min-height: 38px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ink);
+      padding: 8px 10px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .category-button:hover,
+    .category-button.active {
+      border-color: transparent;
+      background: var(--blue-soft);
+      color: #174ea6;
+    }
+
+    .count {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .source-list {
+      display: grid;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .source-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .feed-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .feed-header h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .result-count {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .items {
+      display: grid;
+      gap: 10px;
+    }
+
+    .section-group-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 2px 4px;
+      margin-top: 10px;
+      border-bottom: 2px solid var(--line);
+    }
+
+    .section-group-header:first-child {
+      margin-top: 0;
+    }
+
+    .section-group-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .section-group-header[data-section="deep_learning_quant"] .section-group-title { color: var(--blue); }
+    .section-group-header[data-section="ai_quant_tools"] .section-group-title { color: var(--green); }
+    .section-group-header[data-section="daily_news"] .section-group-title { color: var(--yellow); }
+
+    .section-group-count {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .item {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: 0 1px 2px rgba(60, 64, 67, 0.10);
+      padding: 18px;
+      cursor: pointer;
+      transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+    }
+
+    .item::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--blue), var(--red), var(--yellow), var(--green));
+    }
+
+    .item[data-section="deep_learning_quant"]::before { background: var(--blue); }
+    .item[data-section="ai_quant_tools"]::before { background: var(--green); }
+    .item[data-section="daily_news"]::before { background: var(--yellow); }
+
+    .item:hover,
+    .item.active {
+      border-color: #c6dafc;
+      box-shadow: var(--shadow);
+      transform: translateY(-2px);
+    }
+
+    .item-top {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .item h3 {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.28;
+    }
+
+    .score {
+      min-width: 54px;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: #174ea6;
+      padding: 6px 8px;
+      text-align: center;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .tag {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: #f1f3f4;
+      padding: 3px 8px;
+    }
+
+    .tag:nth-child(1) { background: var(--blue-soft); color: #174ea6; }
+    .tag:nth-child(2) { background: var(--green-soft); color: #137333; }
+    .tag:nth-child(3) { background: var(--yellow-soft); color: #8a5a00; }
+    .tag:nth-child(4) { background: var(--red-soft); color: #b3261e; }
+
+    .summary {
+      margin: 0;
+      color: #30342d;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .reference-link {
+      display: inline-flex;
+      width: fit-content;
+      border-top: 1px solid var(--line);
+      color: var(--blue);
+      padding-top: 9px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .reader-format {
+      display: grid;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .reader-format.compact {
+      gap: 8px;
+    }
+
+    .reader-block {
+      border-top: 1px solid var(--line);
+      padding-top: 9px;
+    }
+
+    .reader-block:first-child {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .reader-block h4 {
+      margin: 0 0 5px;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .reader-block p,
+    .reader-block li {
+      margin: 0;
+      color: #30342d;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .reader-block ol {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .reader-reference {
+      color: var(--blue);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+    }
+
+    .reference-url {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    .detail {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      padding: 18px;
+    }
+
+    .detail h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      line-height: 1.2;
+    }
+
+    .detail-block {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+
+    .detail-block h3 {
+      margin: 0 0 8px;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.02em;
+    }
+
+    .detail-block p,
+    .detail-block li {
+      color: #30342d;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .detail-block ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .breakdown {
+      display: grid;
+      gap: 8px;
+    }
+
+    .bar {
+      display: grid;
+      grid-template-columns: 118px 1fr 40px;
+      gap: 8px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .bar-track {
+      height: 7px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #e7eadf;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--blue), var(--green), var(--yellow), var(--red));
+    }
+
+    .open-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 38px;
+      margin-top: 16px;
+      border: 1px solid var(--blue);
+      border-radius: var(--radius);
+      color: var(--blue);
+      text-decoration: none;
+      padding: 0 12px;
+      font-weight: 700;
+    }
+
+    .feedback-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+
+    .feedback-btn {
+      background: #f1f3f4;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 120ms, border-color 120ms;
+    }
+
+    .feedback-btn:hover { background: var(--blue-soft); }
+    .feedback-btn.active-up { background: var(--green-soft); border-color: var(--green); }
+    .feedback-btn.active-down { background: var(--red-soft); border-color: var(--red); }
+
+    .feedback-hint {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .empty {
+      border: 1px dashed var(--line);
+      border-radius: var(--radius);
+      padding: 28px;
+      color: var(--muted);
+      background: var(--panel);
+    }
+
+    @media (max-width: 1180px) {
+      .layout {
+        grid-template-columns: 220px 1fr;
+      }
+
+      .detail {
+        position: static;
+        grid-column: 1 / -1;
+        height: auto;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .topbar {
+        grid-template-columns: 1fr;
+        padding: 14px;
+      }
+
+      .brand {
+        display: grid;
+        gap: 4px;
+      }
+
+      .brand h1 {
+        white-space: normal;
+        font-size: 21px;
+      }
+
+      .controls {
+        grid-template-columns: 1fr;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+        padding: 14px;
+      }
+
+      .rail,
+      .detail {
+        position: static;
+        height: auto;
+      }
+
+      .metric-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>samson 量化情报台</h1>
+        <span class="date-pill" id="report-date"></span>
+      </div>
+      <div class="controls">
+        <input class="control" id="search" type="search" placeholder="搜索标题、摘要、分类..." />
+        <select class="control" id="section-select"></select>
+        <select class="control" id="category-select"></select>
+        <select class="control" id="sort-select">
+          <option value="score">按评分排序</option>
+          <option value="priority">按优先级排序</option>
+          <option value="source">按来源排序</option>
+        </select>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="rail">
+        <div class="metric-grid">
+          <div class="metric"><b id="metric-items">0</b><span>报告条目</span></div>
+          <div class="metric"><b id="metric-categories">0</b><span>分类数量</span></div>
+          <div class="metric"><b id="metric-high">0</b><span>高优先级</span></div>
+          <div class="metric"><b id="metric-avg">0.0</b><span>平均评分</span></div>
+        </div>
+
+        <div class="section-label">两条主线</div>
+        <div class="category-list" id="section-list"></div>
+
+        <div class="section-label">细分标签</div>
+        <div class="category-list" id="category-list"></div>
+
+        <div class="section-label">主力来源</div>
+        <ul class="source-list" id="source-list"></ul>
+      </aside>
+
+      <section class="feed">
+        <div class="feed-header">
+          <h2 id="feed-title">今日情报</h2>
+          <span class="result-count" id="result-count"></span>
+        </div>
+        <div class="items" id="items"></div>
+      </section>
+
+      <aside class="detail" id="detail"></aside>
+    </main>
+  </div>
+
+  <script id="dashboard-data" type="application/json">{"report_date": "2026-12-16", "generated_at": "2026-12-15T16:39:35Z", "items": [{"id": "40fff5d3a0fbaaacb0c23df595a8e37642964d4a887ff54c1a08bcf90941ebcd", "source": "arXiv", "source_type": "paper", "title": "QuantModelBench: Can AI Agents Build Financial Models That Generalize?", "url": "http://arxiv.org/abs/2612.22068v1", "authors": ["Jincen Luo", "Rui Gao", "Hao Liang", "Wentao Zhang"], "published_at": "2026-12-14", "collected_at": "2026-12-15T16:25:27Z", "raw_text": "Existing financial LLM benchmarks mainly test reasoning over financial reports and tables or translating specified strategies into executable code. These tasks assess financial understanding and reliable execution, leaving open whether agents can independently construct financial research and produce a pipeline that generalizes beyond development data. We introduce QuantModelBench to test whether agents can develop procedures that generalize to future market periods across two established alpha-modeling tasks: factor timing and multifactor stock selection. For each case, an agent explores alternatives and submits code via a common prediction interface. We then freeze the code and evaluate it over 12 monthly out-of-sample forecasts. We evaluate five agent-model systems over 5,325 trials spanning 213 cases, assessing predictive accuracy, portfolio performance, and research-process quality. All five trail the 12-month return t-statistic rule in factor timing and the rank-based multilayer perceptron in stock selection. Audits in research process further reveal frequent omissions from LLM in reproducibility and execution-constraint checks. These findings show that current LLM agents can produce executable financial programs yet have substantial room to improve in quantitative modeling and research discipline.", "abstract": "Existing financial LLM benchmarks mainly test reasoning over financial reports and tables or translating specified strategies into executable code. These tasks assess financial understanding and reliable execution, leaving open whether agents can independently construct financial research and produce a pipeline that generalizes beyond development data. We introduce QuantModelBench to test whether agents can develop procedures that generalize to future market periods across two established alpha-modeling tasks: factor timing and multifactor stock selection. For each case, an agent explores alternatives and submits code via a common prediction interface. We then freeze the code and evaluate it over 12 monthly out-of-sample forecasts. We evaluate five agent-model systems over 5,325 trials spanning 213 cases, assessing predictive accuracy, portfolio performance, and research-process quality. All five trail the 12-month return t-statistic rule in factor timing and the rank-based multilayer perceptron in stock selection. Audits in research process further reveal frequent omissions from LLM in reproducibility and execution-constraint checks. These findings show that current LLM agents can produce executable financial programs yet have substantial room to improve in quantitative modeling and research discipline.", "content_hash": "0add5a961d9ed0e86471d04e278d0168ed8f79bf3a57434de031f259504eb8f2", "category": "LLM / Agents for Quant", "tags": ["agent", "alpha", "execution", "factor", "llm", "portfolio", "reasoning"], "language": "en", "metadata": {"arxiv_categories": ["cs.CL", "cs.CE"]}, "one_line_summary": "QuantModelBench：5 个 LLM agent 系统在 213 个 alpha 建模案例、12 个月样本外预测中全部输给「12 月收益 t 统计量」规则和 rank-MLP 基线", "technical_summary": "现有金融 LLM 基准只测财报表格推理或把给定策略翻成代码，没测 agent 能否独立做出能泛化的研究流水线。QuantModelBench 把任务限定在两个经典 alpha 建模场景：因子择时和 α 多因子选股；agent 在开发集上自行探索方案，通过统一预测接口提交代码，随后代码被冻结，在 12 个月度样本外窗口上评估。共跑 5,325 次试验、覆盖 213 个案例，5 个主流 agent-模型组合从预测精度、组合表现和研究过程质量三个维度打分。结果：因子择时任务中 5 个系统全部低于“用 12 个月收益 t 统计量做择时”的简单规则，选股任务中全部低于基于排名的多层感知机（rank-MLP）基线；过程审计还发现 LLM 在可复现性检查和执行约束检查上频繁遗漏。", "key_points": ["5 个 agent-模型系统在 213 个案例、5,325 次试验、12 个月冻结代码的样本外评估中，因子择时全部跑输「12 个月收益 t 统计量」规则，选股全部跑输 rank-MLP 基线。", "基准用统一预测接口和冻结代码后滚动 12 个月的样本外打分，把「预测精度 + 组合表现 + 过程审计」拆开评估；过程审计可直接复用为 LLM 自主研究流水线的检查清单。", "原文未给出具体夏普、IC、超额收益数值，只给出「全部跑输」的定性排序；12 个月样本外窗口较短，且未披露交易成本与换手约束设定，agent 结论只能说明当前流程纪律不足，不能推断 LLM 无 alpha 挖掘潜力。"], "quant_relevance": "研究工具 / 工作流提效；因子 / alpha 信号", "possible_use_case": "把该基准的过程审计项（可复现性检查、执行约束检查）改造成内部自动化因子流水线的 CI 检查：agent 生成代码后必须通过固定随机种子复现、滑点与换手约束校验两个环节，才允许进入 12 个月滚动样本外验证；同时把「12 个月收益 t 统计量」和 rank-MLP 设为任何 agent 因子方案的最低门槛基线。", "limitations": "摘要未披露任何具体绩效数字（夏普、IC、年化超额），无法判断差距量级；样本外仅 12 个月度窗口，覆盖市场状态有限；未说明股票池、市场范围、交易成本与容量约束；仅评测 5 个 agent-模型系统，模型版本与 prompt 设计可能已迭代；属于社区发布的评测，具体数据集与代码可复现性需查看 HTML 全文确认。", "read_priority": "中", "key_figures_md": "- **HTML 全文（结果对比表）**：因子择时任务：5 个 agent-模型系统 vs 12 个月收益 t 统计量规则——全部跑输\n- **HTML 全文（结果对比表）**：多因子选股任务：5 个 agent-模型系统 vs rank-based MLP 基线——全部跑输\n- **HTML 全文（过程审计表）**：研究过程质量审计：可复现性检查与执行约束检查的遗漏率统计\n- [原文图表（HTML版）](https://arxiv.org/html/2612.22068)", "relevance_score": 8.0, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 7.5, "final_score": 7.613, "display_title": "阿尔法、交易执行、因子、大模型研究论文", "tldr": "QuantModelBench：5 个 LLM agent 系统在 213 个 alpha 建模案例、12 个月样本外预测中全部输给「12 月收益 t 统计量」规则和 rank-MLP 基线", "core_value": "对你的量化工作帮助：把它拆成一个量化大模型 / 智能体复现任务，先验证阿尔法、交易执行、因子、大模型是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["5 个 agent-模型系统在 213 个案例、5,325 次试验、12 个月冻结代码的样本外评估中，因子择时全部跑输「12 个月收益 t 统计量」规则，选股全部跑输 rank-MLP 基线。", "基准用统一预测接口和冻结代码后滚动 12 个月的样本外打分，把「预测精度 + 组合表现 + 过程审计」拆开评估；过程审计可直接复用为 LLM 自主研究流水线的检查清单。", "原文未给出具体夏普、IC、超额收益数值，只给出「全部跑输」的定性排序；12 个月样本外窗口较短，且未披露交易成本与换手约束设定，agent 结论只能说明当前流程纪律不足，不能推断 LLM 无阿尔法挖掘潜力。"], "reference_url": "http://arxiv.org/abs/2612.22068v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "量化大模型 / 智能体", "priority_label": "中", "source_type_label": "论文"}, {"id": "d6461255905801a6ad9cb0233087d8afeb5b1cc0697bec17b0d2c17a231da77c", "source": "arXiv", "source_type": "paper", "title": "Beyond News Sentiment: Decoupling Fact, Belief, and Price for Uncertainty-Aware LLM Trading", "url": "http://arxiv.org/abs/2612.19943v1", "authors": ["Xinyue Shen", "HaoWen Deng", "Xiaoling Hao"], "published_at": "2026-12-12", "collected_at": "2026-12-15T16:25:23Z", "raw_text": "Large language model (LLM) trading agents increasingly process breaking news and social streams, yet text-mediated pipelines conflate claim veracity, echo-amplified crowd belief, and market pricing, causing costly hype chasing or panic selling. We observe that sustainable event-driven edge arises not from raw sentiment, but from explicit gaps among grounded facts, crowd consensus, and priced-in expectations, paired with restraint under thin margins. Accordingly, we propose \\textbf{FBPA} (\\textbf{F}act--\\textbf{B}elief--\\textbf{P}rice--\\textbf{A}ction), a cognitively decoupled multi-agent framework combining LLM reasoning with supervised numerical control across causal snapshots. FBPA estimates 3-month event corroboration probabilities via a supervised text-based estimator, aligns crowd belief and market-implied expectations onto $[0,1]$ to expose hype and mispricing probability gaps, and pairs centralized managerial auditing with an asymmetric friction-aware execution policy. Evaluated on dual-LLM annotated, spot-checked US (US200, including its held-out US100-OOS half) and Chinese A-share (CN100) benchmarks across DeepSeek-v4.1-flash and GPT-5.2 under $0.1\\%$ one-sided fees, FBPA outperforms seven baselines on both backbones---achieving $+0.4591\\%$ 5-day net return ($0.3454$ Sharpe) on US200, $+0.5491\\%$ ($0.3728$) on US100-OOS, and $+0.4593\\%$ ($0.3078$) on CN100 with DeepSeek---while ablations, fee-tier, 15-day, noise, and de-identification analyses support robustness across settings.", "abstract": "Large language model (LLM) trading agents increasingly process breaking news and social streams, yet text-mediated pipelines conflate claim veracity, echo-amplified crowd belief, and market pricing, causing costly hype chasing or panic selling. We observe that sustainable event-driven edge arises not from raw sentiment, but from explicit gaps among grounded facts, crowd consensus, and priced-in expectations, paired with restraint under thin margins. Accordingly, we propose \\textbf{FBPA} (\\textbf{F}act--\\textbf{B}elief--\\textbf{P}rice--\\textbf{A}ction), a cognitively decoupled multi-agent framework combining LLM reasoning with supervised numerical control across causal snapshots. FBPA estimates 3-month event corroboration probabilities via a supervised text-based estimator, aligns crowd belief and market-implied expectations onto $[0,1]$ to expose hype and mispricing probability gaps, and pairs centralized managerial auditing with an asymmetric friction-aware execution policy. Evaluated on dual-LLM annotated, spot-checked US (US200, including its held-out US100-OOS half) and Chinese A-share (CN100) benchmarks across DeepSeek-v4.1-flash and GPT-5.2 under $0.1\\%$ one-sided fees, FBPA outperforms seven baselines on both backbones---achieving $+0.4591\\%$ 5-day net return ($0.3454$ Sharpe) on US200, $+0.5491\\%$ ($0.3728$) on US100-OOS, and $+0.4593\\%$ ($0.3078$) on CN100 with DeepSeek---while ablations, fee-tier, 15-day, noise, and de-identification analyses support robustness across settings.", "content_hash": "dd5d43bcf807202a0bd1faa783d3f9dbe579c955948654c70c6aaaff8ccf932a", "category": "LLM / Agents for Quant", "tags": ["agent", "execution", "large language model", "llm", "pricing", "reasoning"], "language": "en", "metadata": {"arxiv_categories": ["cs.AI"]}, "one_line_summary": "把「事实·信念·定价」拆成三条概率通道，FBPA 多agent 框架在美股与 A 股 5 日净收益 +0.46%、夏普 0.35，超越 7 个基线", "technical_summary": "事件驱动交易中，新闻里的声称、社交回声放大后的人群信念、市场已隐含的定价常被同一条文本管线混为一谈，导致追高和恐慌卖出。FBPA 把三者显式拆开：用监督文本估计器给出 3 个月事件证实概率，将人群信念与市场隐含预期分别映射到 [0,1]，用概率差暴露过度炒作与错价，再由中心化管理审计加不对称摩擦感知执行策略决定是否下注、下多大。在双 LLM 标注并抽检的 US200（含留出一半 US100-OOS）与 A 股 CN100 基准上，DeepSeek-v4.1-flash 下 5 日净收益分别为 +0.4591%（夏普 0.3454）、+0.5491%（0.3728）、+0.4593%（0.3078），GPT-5.2 下同样超过全部 7 个基线，并附费率档、15 日持有、噪声注入与去标识化消融。", "key_points": ["拆出事实/信念/定价三条通道后，DeepSeek 下 US200 5 日净收益 +0.4591%、夏普 0.3454，US100-OOS +0.5491%、0.3728，均超 7 个基线", "需要新闻+社交文本、期权或一致预期类定价数据，且两路数据都要归一到 [0,1]；监督估计器与执行规则未开源，复现成本中等偏高", "夏普仅 0.31~0.37，0.1% 单边费率吃掉约 43% 收益；US100-OOS 只是 US200 的留出一半而非时间外样本，标签也由 LLM 标注、与交易 backbone 同源"], "quant_relevance": "因子 / alpha 信号：把「事实可信度 − 人群信念 − 已被定价的预期」两两之差做成可计算的概率价差信号，替代单一新闻情绪打分；执行 / 交易成本：配套不对称、摩擦感知的仓位策略，并明确报告了 0.1% 单边费率下的净收益。", "possible_use_case": "在 A 股公告 + 雪球/微博文本上先复刻三段打分：监督模型输出「事件 3 个月内能否落地」的证实概率、情绪模型输出人群信念分、分析师一致预期或期权隐含波动输出市场定价分，三者归一到 [0,1] 后取「事实 − 信念」和「信念 − 定价」两个差值，构造事件错价因子，在全 A 股票池上做 5 日持有、扣 0.1% 单边费率的截面多空回测，与纯情绪因子和买入持有做平行对比。", "limitations": "绝对夏普只有 0.31~0.37，5 日净收益 0.4591% 中约 0.2% 是 0.1% 双边费率，收益对成本假设高度敏感，费率再上台阶或加滑点后优势可能消失；US100-OOS 是 US200 的留出一半而非严格时间外样本，存在同分布泄漏风险；基准标签由双 LLM 标注 + 抽检，而评估用的 LLM backbone 与交易 backbone 同源，存在循环验证可能；事件证实概率建模的是 3 个月 horizon，但持仓仅 5 天，两者不匹配，信号衰减机制未说明；未见开源代码或 prompt 披露，样本量仅 200/100 个事件，统计功效有限，去标识化与噪声分析不足以排除过拟合。原文未给出图编号，图表明细需在 HTML 版核对。", "read_priority": "中", "key_figures_md": "- **Figure 1**：FBPA 整体架构：Fact / Belief / Price 三条并行通道 + 中心化审计 + 不对称执行层（图编号需在 HTML 版核对）\n- **主结果对比表**：US200、US100-OOS、CN100 上 FBPA 与 7 个基线的 5 日净收益与夏普对比，含 DeepSeek-v4.1-flash 与 GPT-5.2 两个 backbone\n- **消融实验表**：费率档位、15 日持有期、文本噪声注入、去标识化四组条件下的性能变化\n- [原文图表（HTML版）](https://arxiv.org/html/2612.19943)", "relevance_score": 8.5, "novelty_score": 9.149, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 7.48, "display_title": "交易执行、大模型、定价、交易智能体研究论文", "tldr": "把「事实·信念·定价」拆成三条概率通道，FBPA 多agent 框架在美股与 A 股 5 日净收益 +0.46%、夏普 0.35，超越 7 个基线", "core_value": "对你的量化工作帮助：把它拆成一个量化大模型 / 智能体复现任务，先验证交易执行、大模型、定价、交易智能体是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["拆出事实/信念/定价三条通道后，DeepSeek 下 US200 5 日净收益 +0.4591%、夏普 0.3454，US100-OOS +0.5491%、0.3728，均超 7 个基线", "需要新闻+社交文本、期权或一致预期类定价数据，且两路数据都要归一到 [0,1]；监督估计器与执行规则未开源，复现成本中等偏高", "夏普仅 0.31~0.37，0.1% 单边费率吃掉约 43% 收益；US100-OOS 只是 US200 的留出一半而非时间外样本，标签也由 LLM 标注、与交易 backbone 同源"], "reference_url": "http://arxiv.org/abs/2612.19943v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "量化大模型 / 智能体", "priority_label": "中", "source_type_label": "论文"}, {"id": "4774d6260af8e6f48b5a1bdf1793be9c223bb429fd1eebd288edd9af34e041bc", "source": "arXiv", "source_type": "paper", "title": "Implied Volatility Surface Forecasting Under Earnings-Driven Distribution Shift: Transfer from Ordinary Trading Days", "url": "http://arxiv.org/abs/2612.21344v1", "authors": ["Hyunoh Yeo", "Jaehoon Lee", "Seunghan Lee", "Jun Seo", "Junhyeok Kang", "Sungdong Yoo", "Minjae Kim", "Tae Yoon Lim", "Sangjun Han", "Dongwan Kang", "Hwanil Choi", "Soonyoung Lee", "Wonbin Ahn"], "published_at": "2026-12-14", "collected_at": "2026-12-15T16:24:51Z", "raw_text": "Forecasting models work when test days look like training days. For the implied-volatility surface this usually holds, since the surface changes little from one day to the next. The exception arrives on a schedule. An earnings announcement is known in advance, yet the surface response to it is a discontinuous change in the joint distribution over strikes and maturities. We measure that shift, forecast the shifted surface, and judge the forecast where options trade, against the quoted bid and ask. On 1,395 earnings transitions across 63 names drawn from a 319-underlying option corpus, models that are strong on ordinary days degrade $6.0$ to $7.9\\times$ against matched non-event days of the same symbol and month. The model with the lowest ordinary-day error is the worst hit. Event-LoRA, a rank-8 adapter on a surface-sequence Transformer that is pretrained on pre-2022 market transitions and then frozen, comes in 22% under a linear regression fit on past earnings events, significant under two-way clustered tests and in each held-out year. It also beats a transfer-pretrained VAE+LSTM, the strongest deep comparator, with a margin that grows from 7% to 37% as event labels are cut tenfold. Tolerance to scarce labels comes from transfer, while the adapter matches full fine-tuning of the same backbone with $42\\times$ fewer trainable weights. Repricing 155,206 held-out contracts at the realized spot, Event-LoRA prices closer to the market than the benchmark in units of the quoted spread, and no model places more prices inside the spread. Under a controlled counterfactual with fills at the quoted bid and ask, it lowers the break-even directional hit rate of a stated policy by 0.42 percentage points.", "abstract": "Forecasting models work when test days look like training days. For the implied-volatility surface this usually holds, since the surface changes little from one day to the next. The exception arrives on a schedule. An earnings announcement is known in advance, yet the surface response to it is a discontinuous change in the joint distribution over strikes and maturities. We measure that shift, forecast the shifted surface, and judge the forecast where options trade, against the quoted bid and ask. On 1,395 earnings transitions across 63 names drawn from a 319-underlying option corpus, models that are strong on ordinary days degrade $6.0$ to $7.9\\times$ against matched non-event days of the same symbol and month. The model with the lowest ordinary-day error is the worst hit. Event-LoRA, a rank-8 adapter on a surface-sequence Transformer that is pretrained on pre-2022 market transitions and then frozen, comes in 22% under a linear regression fit on past earnings events, significant under two-way clustered tests and in each held-out year. It also beats a transfer-pretrained VAE+LSTM, the strongest deep comparator, with a margin that grows from 7% to 37% as event labels are cut tenfold. Tolerance to scarce labels comes from transfer, while the adapter matches full fine-tuning of the same backbone with $42\\times$ fewer trainable weights. Repricing 155,206 held-out contracts at the realized spot, Event-LoRA prices closer to the market than the benchmark in units of the quoted spread, and no model places more prices inside the spread. Under a controlled counterfactual with fills at the quoted bid and ask, it lowers the break-even directional hit rate of a stated policy by 0.42 percentage points.", "content_hash": "f480c36bf4cc1edb95f494f4dd5dd95a248136658b565fda2f98ad1ee9de027f", "category": "Machine Learning for Finance", "tags": ["forecasting", "lstm", "option", "spread", "transformer", "volatility"], "language": "en", "metadata": {"arxiv_categories": ["cs.AI", "q-fin.CP", "q-fin.PR"]}, "one_line_summary": "财报日前后的隐含波动率曲面预测：普通交易日训练的模型误差放大 6.0–7.9 倍，rank-8 Event-LoRA 适配器把误差压到线性回归基准之下 22%", "technical_summary": "隐含波动率曲面在相邻交易日之间变化很小，所以常规曲面预测模型在样本外看起来有效——但财报公布日的曲面响应是联合分布（行权价 × 到期日）上的不连续跳变。作者在来自 319 个标的期权池的 63 只股票、1,395 次财报切换样本上量化了这种分布漂移：普通日误差最低的模型在事件日相对同标的同月份的非事件对照日误差恶化 6.0 到 7.9 倍，且普通日表现最好的那个模型受创最重。解决方案是 Event-LoRA：用一个在 2022 年之前市场切换数据上预训练后冻结的曲面序列 Transformer 作为骨干，只挂 rank-8 的低秩适配器来学事件响应，结果比用历史财报事件拟合的线性回归低 22% 误差（双向聚类检验显著，且在每个留出年份单独显著），并击败迁移预训练的 VAE+LSTM，当事件标签数量缩小十倍时领先幅度从 7% 扩大到 37%。用 155,206 个留出合约按实际实现标的价重定价，Event-LoRA 在报价价差单位下的定价误差小于基准，且没有任何模型比它把更多价格落在买卖价差之内；在按报价买价/卖价成交的反事实情景下，把某既定策略的盈亏平衡方向命中率要求降低了 0.42 个百分点。", "key_points": ["普通日误差最低的曲面预测模型在 1,395 次财报切换上误差放大 6.0–7.9 倍，退化最严重的就是普通日最优者；rank-8 LoRA 冻结骨干反比事件线性回归低 22% 误差，可训练参数少 42 倍，对 155,206 个合约的重定价误差小于基准（以报价价差为单位），盈亏平衡方向命中率要求降 0.42 个百分点。", "落地需要标的级期权链快照（行权价 × 到期日网格的 bid/ask）、财报日期表，以及实现标的价；骨干用 2022 年前市场切换数据预训练后冻结，只需训练一个 rank-8 适配器，工程门槛低、适合增量更新；标签稀缺场景（十倍削减）下领先度反而扩大，说明可迁移到财报历史较短的股票池。", "评测只用了实现标的价做静态重定价，没有模拟曲面随时间的动态对冲路径，也未计入做市商跨价差跳空和财报夜间的流动性塌陷；63 个标的是从 319 个标的池中筛出的，筛选规则未说明，存在选择偏差；「0.42 个百分点命中率改善」是给定策略下的反事实推断，依赖成交在报价买/卖价的强假设，实盘会自动改善被截断，收益幅度存疑；未提及代码可复现性。"], "quant_relevance": "因子 / alpha 信号（事件驱动的波动率曲面交易）+ 风险建模（财报跳跃的 Vega/Gamma 暴露管理）", "possible_use_case": "在自有期权数据上复现该诊断：先用现有曲面预测模型在普通日与财报日分别算误差，确认退化倍数是否在 6 倍量级；再把现有曲面序列模型（如 Curvature/deep vol surface 模型）冻结骨干，只挂 rank-8 LoRA 学财报响应，用报价价差单位而非 MSE 作为评估指标，直接接入财报周的相对价值（日历价差、跨式）入场和退出信号。", "limitations": "重定价评估基于实现标的价的一次性静态重定价，不含对冲路径、gamma 累积和财报夜盘跳空；反事实中按报价买价/卖价成交的假设在真实盘口（尤其事件日前流动性塌陷）难以实现，0.42 个百分点的命中率改善因此偏乐观；63 个标的的筛选标准不明确，存在样本选择偏差；只在留出年份上做了年度显著性检验，未覆盖不同市场状态（如 2022 年高波动 regime）；未提供代码或超参数细节，复现需自行重建 2022 前预训练数据切分。", "read_priority": "高", "key_figures_md": "- **Figure 1**：财报日与匹配非事件日的隐含波动率曲面切换对比，展示联合分布上的不连续跳变\n- **Figure 2**：各模型普通日误差 vs. 事件日误差的退化倍数对比（6.0–7.9×），标出普通日最优模型事件日最差\n- **Table 1**：主结果表：Event-LoRA（-22% vs 事件线性回归）、迁移预训练 VAE+LSTM、全量微调对比，含双向聚类显著性\n- **Figure 3**：事件标签从完整数据削减十倍时各模型误差曲线，Event-LoRA 相对 VAE+LSTM 的领先从 7% 扩大到 37%\n- **Table 2**：155,206 个留出合约在报价价差单位下的重定价误差，及落在买卖价差内的合约占比\n- [原文图表（HTML版）](https://arxiv.org/html/2612.21344)", "relevance_score": 7.3, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 7.203, "display_title": "预测、期权、价差、Transformer研究论文", "tldr": "财报日前后的隐含波动率曲面预测：普通交易日训练的模型误差放大 6.0–7.9 倍，rank-8 Event-LoRA 适配器把误差压到线性回归基准之下 22%", "core_value": "对你的量化工作帮助：把它拆成一个金融机器学习复现任务，先验证预测、期权、价差、Transformer 是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["普通日误差最低的曲面预测模型在 1,395 次财报切换上误差放大 6.0–7.9 倍，退化最严重的就是普通日最优者；rank-8 LoRA 冻结骨干反比事件线性回归低 22% 误差，可训练参数少 42 倍，对 155,206 个合约的重定价误差小于基准（以报价价差为单位），盈亏平衡方向命中率要求降 0.42 个百分点。", "落地需要标的级期权链快照（行权价 × 到期日网格的 bid/ask）、财报日期表，以及实现标的价；骨干用 2022 年前市场切换数据预训练后冻结，只需训练一个 rank-8 适配器，工程门槛低、适合增量更新；标签稀缺场景（十倍削减）下领先度反而扩大，说明可迁移到财报历史较短的股票池。", "评测只用了实现标的价做静态重定价，没有模拟曲面随时间的动态对冲路径，也未计入做市商跨价差跳空和财报夜间的流动性塌陷；63 个标的是从 319 个标的池中筛出的，筛选规则未说明，存在选择偏差；「0.42 个百分点命中率改善」是给定策略下的反事实推断，依赖成交在报价买/卖价的强假设，实盘会自动改善被截断，收益幅度存疑；未提及代码可复现性。"], "reference_url": "http://arxiv.org/abs/2612.21344v1", "report_sections": ["deep_learning_quant"], "report_section_labels": ["深度学习量化未来"], "category_label": "金融机器学习", "priority_label": "高", "source_type_label": "论文"}, {"id": "dd86dc6d3fa1c97db6dbec99d843625c5ee497b4601e35325facf0a7c9297b72", "source": "arXiv", "source_type": "paper", "title": "MTSFM: A Manufacturing Time-Series Foundation Model from Heterogeneous Industrial Data", "url": "http://arxiv.org/abs/2612.21660v1", "authors": ["Jongwon Kim", "Minjun Son", "Jaechan Lee", "Juyoung Ha", "Junhui Park", "Samuel Yoon", "Byunghun Song", "Chiehyeon Lim", "Hojin Cho", "Young Myoung Ko"], "published_at": "2026-12-14", "collected_at": "2026-12-15T16:24:54Z", "raw_text": "Domain-specific foundation models are emerging in fields such as finance and healthcare to improve task performance by learning from specialized data. However, foundation models for manufacturing encounter difficulties due to heterogeneous data sources and restricted access to process information. We introduce the Manufacturing Time-Series Foundation Model (MTSFM), which supports both process forecasting and fault classification. The model is developed through continual pretraining on manufacturing and related industrial time series that we collected and preprocessed. We screen 105 candidate datasets and apply a unified 4-stage preprocessing pipeline to prepare heterogeneous records for pretraining, yielding 65 contributing datasets across 11 manufacturing domains. Statistical and embedding analyses of samples from these data reveal differences from general reference data, motivating the development of a manufacturing-specialized foundation model. We also organize manufacturing evaluation datasets into 3 public forecasting tasks and 4 fault-classification tasks. We measure forecasting errors only for variables relevant to each task, rather than all variables, and set forecast horizons to match the time scales of operational decisions. For fault classification, we design data splits considering operating conditions. Compared with the general pretrained backbone, MTSFM reduces MSE by 3.6% on average across the 3 public forecasting tasks and increases average macro-F1 from 74.1 to 77.8 across the 4 classification tasks. In the Liquid-Sugar case study, MTSFM reduces saturator feed-flow forecasting MSE from 48.88 with Multistage Net, the site's process-specific model, to 46.97.", "abstract": "Domain-specific foundation models are emerging in fields such as finance and healthcare to improve task performance by learning from specialized data. However, foundation models for manufacturing encounter difficulties due to heterogeneous data sources and restricted access to process information. We introduce the Manufacturing Time-Series Foundation Model (MTSFM), which supports both process forecasting and fault classification. The model is developed through continual pretraining on manufacturing and related industrial time series that we collected and preprocessed. We screen 105 candidate datasets and apply a unified 4-stage preprocessing pipeline to prepare heterogeneous records for pretraining, yielding 65 contributing datasets across 11 manufacturing domains. Statistical and embedding analyses of samples from these data reveal differences from general reference data, motivating the development of a manufacturing-specialized foundation model. We also organize manufacturing evaluation datasets into 3 public forecasting tasks and 4 fault-classification tasks. We measure forecasting errors only for variables relevant to each task, rather than all variables, and set forecast horizons to match the time scales of operational decisions. For fault classification, we design data splits considering operating conditions. Compared with the general pretrained backbone, MTSFM reduces MSE by 3.6% on average across the 3 public forecasting tasks and increases average macro-F1 from 74.1 to 77.8 across the 4 classification tasks. In the Liquid-Sugar case study, MTSFM reduces saturator feed-flow forecasting MSE from 48.88 with Multistage Net, the site's process-specific model, to 46.97.", "content_hash": "316ca8a92a4749ae65af0160b8d7d5831f9b71a05110722a250ee89e6a9aafb0", "category": "Machine Learning for Finance", "tags": ["forecasting", "foundation model", "time series"], "language": "en", "metadata": {"arxiv_categories": ["cs.LG", "cs.AI"]}, "one_line_summary": "Domain-specific foundation models are emerging in fields such as finance and healthcare to improve task performance by learning from specialized data.", "technical_summary": "Domain-specific foundation models are emerging in fields such as finance and healthcare to improve task performance by learning from specialized data. However, foundation models for manufacturing encounter difficulties due to heterogeneous data sources and restricted access to process information. We introduce the Manufacturing Time-Series Foundation Model (MTSFM), which supports both process forecasting and fault classification. The model is developed through continual pretraining on manufacturing and related industrial time series that we collected and preprocessed.", "key_points": ["Domain-specific foundation models are emerging in fields such as finance and healthcare to improve task performance by learning from specialized data.", "However, foundation models for manufacturing encounter difficulties due to heterogeneous data sources and restricted access to process information.", "We introduce the Manufacturing Time-Series Foundation Model (MTSFM), which supports both process forecasting and fault classification."], "quant_relevance": "和预测建模、时间序列学习、表征学习以及模型评估相关。", "possible_use_case": "可以评估模型设计是否改善预测效果、鲁棒性或特征抽取。", "limitations": "需要检查数据可得性、交易成本、样本外鲁棒性，以及结果在真实执行假设下是否仍然成立。", "read_priority": "中", "key_figures_md": "", "relevance_score": 7.3, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 7.203, "display_title": "预测、时间序列研究论文", "tldr": "Domain-specific foundation models are emerging in fields such as finance and healthcare to improve task performance by learning from specialized data.", "core_value": "对你的量化工作帮助：把它拆成一个金融机器学习复现任务，先验证预测、时间序列是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["Domain-specific foundation models are emerging in fields such as finance and healthcare to improve task performance by learning from specialized data.", "However, foundation models for manufacturing encounter difficulties due to heterogeneous data sources and restricted access to process information.", "We introduce the Manufacturing Time-Series Foundation Model (MTSFM), which supports both process forecasting and fault classification."], "reference_url": "http://arxiv.org/abs/2612.21660v1", "report_sections": ["deep_learning_quant"], "report_section_labels": ["深度学习量化未来"], "category_label": "金融机器学习", "priority_label": "中", "source_type_label": "论文"}, {"id": "c6d3bebd2fc0f413648e75637d741269c7066bf57f906aa1de545f6d84e7324d", "source": "arXiv", "source_type": "paper", "title": "PWM: Supply--Demand-Informed Conditional Koopman World Model for Probabilistic Electricity Forecasting", "url": "http://arxiv.org/abs/2612.21397v1", "authors": ["Bin Liu", "Guangyao Bei", "Wei Lan", "Guosheng Yin"], "published_at": "2026-12-14", "collected_at": "2026-12-15T16:25:01Z", "raw_text": "Electricity load and price series exhibit a damped, repeatedly re-excited oscillation governed by supply--demand dynamics: daily and weekly cycles persist, while imbalances triggered by unit outages or extreme weather relax toward a temporary equilibrium. Encoding these two laws as latent dynamics remains largely unexplored in time-series forecasting. Existing models rarely impose such physics-informed inductive biases and therefore struggle to combine stable long-horizon rollouts, event-conditioned forecasting, and counterfactual simulation. We propose the Power World Model (PWM), a conditional Koopman world model for distribution-aware electricity forecasting. PWM constructs latent states through delay embedding and a Transformer encoder, and evolves them with a condition-affine Koopman generator that is structurally factorized into a positive-semidefinite imbalance-relaxation component and a skew-symmetric recurrence component advancing the supply--demand cycle. For admissible controls the induced discrete operator has spectral radius at most one, so latent imbalance magnitude cannot grow and long-horizon rollouts remain bounded by construction. Unlike conventional conditional forecasting methods that concatenate side information at the input layer, PWM embeds control signals into the transition generator, enabling event-conditioned forecasting and low-cost counterfactual rollouts with the same learned operator. A quantile head trained with pinball loss further yields distribution-aware probabilistic forecasts. Under a unified experimental protocol on multiple public benchmarks and a private electricity spot-market dataset, PWM achieves state-of-the-art point prediction accuracy over mainstream time-series models. Mechanism studies on synthetic load-shedding events further show that PWM improves prediction in extreme scenarios.", "abstract": "Electricity load and price series exhibit a damped, repeatedly re-excited oscillation governed by supply--demand dynamics: daily and weekly cycles persist, while imbalances triggered by unit outages or extreme weather relax toward a temporary equilibrium. Encoding these two laws as latent dynamics remains largely unexplored in time-series forecasting. Existing models rarely impose such physics-informed inductive biases and therefore struggle to combine stable long-horizon rollouts, event-conditioned forecasting, and counterfactual simulation. We propose the Power World Model (PWM), a conditional Koopman world model for distribution-aware electricity forecasting. PWM constructs latent states through delay embedding and a Transformer encoder, and evolves them with a condition-affine Koopman generator that is structurally factorized into a positive-semidefinite imbalance-relaxation component and a skew-symmetric recurrence component advancing the supply--demand cycle. For admissible controls the induced discrete operator has spectral radius at most one, so latent imbalance magnitude cannot grow and long-horizon rollouts remain bounded by construction. Unlike conventional conditional forecasting methods that concatenate side information at the input layer, PWM embeds control signals into the transition generator, enabling event-conditioned forecasting and low-cost counterfactual rollouts with the same learned operator. A quantile head trained with pinball loss further yields distribution-aware probabilistic forecasts. Under a unified experimental protocol on multiple public benchmarks and a private electricity spot-market dataset, PWM achieves state-of-the-art point prediction accuracy over mainstream time-series models. Mechanism studies on synthetic load-shedding events further show that PWM improves prediction in extreme scenarios.", "content_hash": "d89276558724d153c14bf98db47286c42a172fb83ca4bb8618cb42aff5324206", "category": "Machine Learning for Finance", "tags": ["dataset", "forecasting", "transformer"], "language": "en", "metadata": {"arxiv_categories": ["cs.CE"]}, "one_line_summary": "条件仿射 Koopman 世界模型预测电力负荷与现货价，谱半径≤1 保证长程滚动不发散", "technical_summary": "电力负荷与电价序列具有“阻尼 + 反复再激励”的振荡结构——日、周周期持续存在，而机组停运或极端天气造成的供需失衡会向临时均衡衰减；主流时序模型不施加这种物理归纳偏置，难以同时做到稳定长程滚动、事件条件预测和反事实模拟。PWM 用延迟嵌入加 Transformer 编码器构造隐状态，再用条件仿射 Koopman 生成元推进：生成元在结构上分解为半正定失衡衰减分量与反对称周期分量，控制信号不是拼在输入层而是写入转移算子本身。对可容许控制，诱导出的离散算子谱半径至多为 1，因此隐失衡幅值无法增长，长程滚动在构造上就有界。输出端用 pinball loss 训练的分位数头给出概率预测；在多套公开基准与一个私有电力现货市场数据集上点预测精度优于主流时序模型，合成切负荷事件的机理研究显示极端情形下预测误差有改善。但摘要通篇没有给出任何 MAE/RMSE/覆盖率数字，“SOTA”结论缺少可核验的数值支撑。", "key_points": ["核心构造是条件仿射 Koopman 生成元，拆成半正定失衡衰减项与反对称周期项，可容许控制下离散算子谱半径≤1，长程滚动有界而非靠梯度裁剪硬压；摘要未报任何误差数字，“SOTA”无量化支撑。", "需要负荷/电价序列加机组状态、天气等控制变量；延迟嵌入+Transformer+生成元参数化实现难度中等，代码未公开且电力现货数据集为私有，外部复现至少要自备区域电力市场数据与控制事件标注。", "线性生成元的表达力可能不足以刻画电价尖峰和供需硬约束；谱半径≤1 只保证幅值不增长，不保证分位数校准与尾部风险刻画，摘要也未做与简单模型加事件哑元的对照消融。"], "quant_relevance": "因子 / alpha 信号：电力负荷与现货价分位数预测可直接作为能源商品与电价价差策略的信号输入；风险建模：控制信号嵌入转移算子，可低成本生成机组停机、极端天气等反事实情景下的滚动路径。", "possible_use_case": "把 PWM 的条件转移算子接成能源策略的信号层：用区域负荷、日前电价、机组检修计划与气象预报作为控制变量，输出未来 24–168 小时分位数价格路径，先做多空价差信号，再把同一算子切换到“机组停运/寒潮”控制值做反事实滚动，量化极端情景下的持仓损失分布。若拿不到私有数据，可先用 PJM/EPEX 公开数据复刻延迟嵌入+分位数头部分做基线验证。", "limitations": "第一，摘要没有给出任何量化指标，MAE、RMSE、分位数覆盖率、长程滚动的有界性实证均缺失，“优于主流时序模型”无法核验；第二，核心成绩依赖私有电力现货市场数据集，公开基准部分也未列名，外部复现性差且无代码；第三，谱半径≤1 只约束隐状态幅值，不约束概率校准、尾部风险和跳跃行为，pinball loss 训练的分位数头精度未单独评估；第四，仅面向负荷与电价两类序列，向其他资产迁移需重新验证供需机制假设；第五，未涉及交易成本、报价规则与市场出清约束，直接落地到交易决策仍需补足成本模型。", "read_priority": "中", "key_figures_md": "- **Figure 1（待核，见 HTML 版）**：PWM 整体架构：延迟嵌入与 Transformer 编码隐状态、条件仿射 Koopman 生成元分解、分位数输出头\n- **Table（待核，见 HTML 版）**：公开基准与私有电力现货数据集上，PWM 与主流时序模型点预测精度的统一协议对比\n- **Figure（待核，见 HTML 版）**：合成切负荷事件的机理研究：控制信号写入生成元后的条件预测与反事实滚动结果\n- [原文图表（HTML版）](https://arxiv.org/html/2612.21397)", "relevance_score": 5.4, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 7.5, "final_score": 6.833, "display_title": "预测、Transformer研究论文", "tldr": "条件仿射 Koopman 世界模型预测电力负荷与现货价，谱半径≤1 保证长程滚动不发散", "core_value": "对你的量化工作帮助：把它拆成一个金融机器学习复现任务，先验证预测、Transformer 是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["核心构造是条件仿射 Koopman 生成元，拆成半正定失衡衰减项与反对称周期项，可容许控制下离散算子谱半径≤1，长程滚动有界而非靠梯度裁剪硬压；摘要未报任何误差数字，“SOTA”无量化支撑。", "需要负荷/电价序列加机组状态、天气等控制变量；延迟嵌入+Transformer+生成元参数化实现难度中等，代码未公开且电力现货数据集为私有，外部复现至少要自备区域电力市场数据与控制事件标注。", "线性生成元的表达力可能不足以刻画电价尖峰和供需硬约束；谱半径≤1 只保证幅值不增长，不保证分位数校准与尾部风险刻画，摘要也未做与简单模型加事件哑元的对照消融。"], "reference_url": "http://arxiv.org/abs/2612.21397v1", "report_sections": ["deep_learning_quant"], "report_section_labels": ["深度学习量化未来"], "category_label": "金融机器学习", "priority_label": "中", "source_type_label": "论文"}, {"id": "a43cb5ad78ab8c4e85146a145012de05a9dc69a3b56cbb991def16ca840ddf34", "source": "arXiv", "source_type": "paper", "title": "Probabilistic mid-price forecasting with relative order book representations", "url": "http://arxiv.org/abs/2612.21695v1", "authors": ["Peiguang Zhang", "Heping Fang", "Peng Yang"], "published_at": "2026-12-14", "collected_at": "2026-12-15T16:24:51Z", "raw_text": "Probabilistic mid-price forecasting guides liquidity provision, yet differing price scales, depth, and static-quote rates complicate calibration across stocks. Existing workflows either leak unit mismatch or collapse spreads under adaptive scaling, while models entangle coordinates with bilateral history. To separate both effects, the Relative-state Limit Order Book predictor (RelaLOB) pairs relative coordinates with window attention and a bid-ask branch. Controlled ablations and score decompositions across six Shanghai panels show RelaLOB beats z-scores and individual benchmarks mostly by calibrating movement activity. Depth shares remain informative on static quotes, whereas branch gains favor training stocks and quieter sessions over 33 days. Contrasting NASDAQ regimes bound these mechanisms: static one-tick books favor linear logit, while wider spreads and slower clocks leave RelaLOB calibrating only activity. Forecasters should therefore match complexity to quote dynamics, separate movement from direction, and apply relative inputs to risk monitoring.", "abstract": "Probabilistic mid-price forecasting guides liquidity provision, yet differing price scales, depth, and static-quote rates complicate calibration across stocks. Existing workflows either leak unit mismatch or collapse spreads under adaptive scaling, while models entangle coordinates with bilateral history. To separate both effects, the Relative-state Limit Order Book predictor (RelaLOB) pairs relative coordinates with window attention and a bid-ask branch. Controlled ablations and score decompositions across six Shanghai panels show RelaLOB beats z-scores and individual benchmarks mostly by calibrating movement activity. Depth shares remain informative on static quotes, whereas branch gains favor training stocks and quieter sessions over 33 days. Contrasting NASDAQ regimes bound these mechanisms: static one-tick books favor linear logit, while wider spreads and slower clocks leave RelaLOB calibrating only activity. Forecasters should therefore match complexity to quote dynamics, separate movement from direction, and apply relative inputs to risk monitoring.", "content_hash": "f4a11282288e2153ac1c0a5f9180a9b30065e304515ad9dabc7d6509737c1f2d", "category": "Market Microstructure", "tags": ["forecasting", "limit order book", "liquidity", "order book", "risk"], "language": "en", "metadata": {"arxiv_categories": ["q-fin.TR"]}, "one_line_summary": "RelaLOB 用相对坐标+窗口注意力+买卖双分支预测盘口中间价概率分布，在上海六个股票面板上胜过 z-score 基线，但增益主要来自跳动活跃度校准而非方向判别", "technical_summary": "解决跨股票概率化中间价预测的校准难题：不同股票的价差尺度、盘口深度和静止报价频率差异，导致 z-score 输入出现单位不匹配、自适应缩放又会把价差压扁。RelaLOB 把相对坐标（价位/深度比例而非绝对价格）与窗口注意力、独立的 bid/ask 双分支结合，把「是否跳动」与「往哪个方向跳」拆开建模。在六个上海股票面板、33 天数据上的受控消融和 score decomposition 显示：相对坐标的增益主要落在运动活跃度（movement activity）校准，深度占比信息在静止报价区段仍有价值，双分支增益偏向训练期股票和交易清淡时段。NASDAQ 对照给出边界条件：静止的单档盘口上线性 logit 反而更强，价差更宽、时钟更慢时 RelaLOB 只剩活跃度校准能力。", "key_points": ["RelaLOB 将相对坐标、窗口注意力、bid/ask 双分支组合，在六个上海面板、33 天数据上超过 z-score 与单分支基线，score decomposition 显示增益主要来自运动活跃度校准，深度占比在静止报价上仍提供信息；NASDAQ 静止单档盘口上线性 logit 更优。", "需要逐笔或快照级 LOB 数据（价格档位、深度、买卖双边队列）并做相对坐标标准化；模型结构为窗口注意力+双分支，中等实现难度；公开信息中未见代码仓库，复现需自行实现消融配置。", "证据窗口仅 33 天且集中在六个上海面板，增益偏向训练期股票和清淡时段，跨股票泛化未验证；摘要只给概率评分与分解结论，未报告任何夏普、收益或交易成本指标，实盘经济价值待补齐。"], "quant_relevance": "执行/交易成本（挂单撤单与流动性提供决策）＋风险建模；概率化中间价预测可直接用于做市报价的库存风险度量", "possible_use_case": "在沪市/深市快照数据上复现该消融：先用 z-score 输入、仅窗口注意力、仅买卖分支三条基线跑同一份 mid-price 跳动概率任务，按「活跃/清淡时段」分层比较 Brier/log-loss 与校准曲线，确认增益是否来自活跃度校准；若成立，把相对坐标编码接入做市挂单与撤单阈值模块做风险监控。", "limitations": "样本窗口仅 33 天、六个上海面板加有限 NASDAQ 对照，缺乏跨市场、跨年份样本外验证；结论以概率评分和分解为主，未给夏普、收益或交易成本/滑点假设，经济意义无法判断；增益集中在训练期股票和清淡时段，暗示对训练集分布有依赖；相对坐标与自适应缩放的价差压缩取舍仍可能在某些盘口形态下失效；未公开代码，复现成本较高。", "read_priority": "中", "key_figures_md": "- **arXiv HTML 全文（含原图）**：六个上海股票面板上的受控消融对比图：RelaLOB vs z-score 输入 vs 仅窗口注意力（无买卖分支）vs 仅分支（无窗口注意力），含 score decomposition 拆分\n- **arXiv HTML 全文（含原表）**：按会话活跃度（活跃时段 vs 清淡时段）与训练股票/非训练股票分组的增益分解表，以及上海 vs NASDAQ 盘口统计特征（价差宽度、报价时钟速度、单档静止比例）对照\n- [原文图表（HTML版）](https://arxiv.org/html/2612.21695)", "relevance_score": 7.3, "novelty_score": 9.565, "academic_score": 9.84, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 6.779, "display_title": "预测、订单簿、流动性、风险研究论文", "tldr": "RelaLOB 用相对坐标+窗口注意力+买卖双分支预测盘口中间价概率分布，在上海六个股票面板上胜过 z-score 基线，但增益主要来自跳动活跃度校准而非方向判别", "core_value": "对你的量化工作帮助：把它拆成一个市场微观结构复现任务，先验证预测、订单簿、流动性、风险是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["RelaLOB 将相对坐标、窗口注意力、bid/ask 双分支组合，在六个上海面板、33 天数据上超过 z-score 与单分支基线，score decomposition 显示增益主要来自运动活跃度校准，深度占比在静止报价上仍提供信息；NASDAQ 静止单档盘口上线性 logit 更优。", "需要逐笔或快照级 LOB 数据（价格档位、深度、买卖双边队列）并做相对坐标标准化；模型结构为窗口注意力+双分支，中等实现难度；公开信息中未见代码仓库，复现需自行实现消融配置。", "证据窗口仅 33 天且集中在六个上海面板，增益偏向训练期股票和清淡时段，跨股票泛化未验证；摘要只给概率评分与分解结论，未报告任何夏普、收益或交易成本指标，实盘经济价值待补齐。"], "reference_url": "http://arxiv.org/abs/2612.21695v1", "report_sections": ["deep_learning_quant"], "report_section_labels": ["深度学习量化未来"], "category_label": "市场微观结构", "priority_label": "中", "source_type_label": "论文"}, {"id": "fe2455604726fc21ba7fb785825c2a551863660e9a53e5db58e320002b3f0986", "source": "Quant StackExchange", "source_type": "forum", "title": "How can a covered call overlay strategy be optimized across a diversified equity portfolio?", "url": "https://quant.stackexchange.com/questions/87987/how-can-a-covered-call-overlay-strategy-be-optimized-across-a-diversified-equity", "authors": ["Glynac"], "published_at": "2026-12-15", "collected_at": "2026-12-15T16:35:06Z", "raw_text": "I am trying to understand how covered call overlay strategies can be systematically implemented across a diversified equity portfolio. A covered call strategy involves holding an underlying stock while selling call options against the existing shares to collect option premiums. When applied as an overlay, the strategy is implemented across multiple holdings in an existing portfolio rather than being managed as a standalone options position. Consider a portfolio containing several stocks, each with different market prices, volatilities, dividend yields, and available option contracts. I would like to understand the quantitative approach to managing this strategy. Specifically: How can the optimal number of call option contracts be determined for each stock while ensuring that every position remains fully covered? What quantitative factors should be considered when selecting strike prices and expiration dates? How can portfolio-level risk be measured when multiple covered call positions are held simultaneously? Would maximizing option premium income or optimizing risk-adjusted returns be a more appropriate objective? How can transaction costs, liquidity, assignment risk, and the capped upside potential be incorporated into the optimization model? Would a mean-variance optimization framework be appropriate for this problem, or would a different approach, such as constrained optimization or Monte Carlo simulation, be more suitable? I am particularly interested in quantitative models or practical methodologies that can be used to evaluate and manage covered call overlays across multiple equity holdings.", "abstract": "I am trying to understand how covered call overlay strategies can be systematically implemented across a diversified equity portfolio. A covered call strategy involves holding an underlying stock while selling call options against the existing shares to collect option premiums. When applied as an overlay, the strategy is implemented across multiple holdings in an existing portfolio rather than being managed as a standalone options position. Consider a portfolio containing several stocks, each with different market prices, volatilities, dividend yields, and available option contracts. I would like to understand the quantitative approach to managing this strategy. Specifically: How can the optimal number of call option contracts be determined for each stock while ensuring that every position remains fully covered? What quantitative factors should be considered when selecting strike prices and expiration dates? How can portfolio-level risk be measured when multiple covered call positions are held simultaneously? Would maximizing option premium income or optimizing risk-adjusted returns be a more appropriate objective? How can transaction costs, liquidity, assignment risk, and the capped upside potential be incorporated into the optimization model? Would a mean-variance optimization framework be appropriate for this problem, or would a different approach, such as constrained optimization or Monte Carlo simulation, be more suitable? I am particularly interested in quantitative models or practical methodologies that can be used to evaluate and manage covered call overlays across multiple equity holdings.", "content_hash": "38300eaa10508c0bfcd989f33f362a0cbde76d7b2acc60a6cbccf6b1980e18fe", "category": "Portfolio Construction", "tags": ["liquidity", "optimization", "option", "portfolio", "risk", "variance"], "language": "en", "metadata": {"feed_url": "https://quant.stackexchange.com/feeds"}, "one_line_summary": "社区提问：多标的 covered call overlay 的合约数量、行权价选择与组合层风险约束该如何量化，当前无人回答", "technical_summary": "帖子讨论的核心是：对已持有的多股票组合，在每只股票上分别卖出不同行权价、不同到期日的看涨期权；在这种情况下，优化变量和控制条件应当如何定义。提问者连续列出五个待解问题：每只股票的期权合约卖出数量如何确定，并保证仍处于完全备兑（fully covered）状态；行权价和到期日依据哪些量化变量（隐含波动率、波动率期限结构、股息率、价格水平）来挑；多个 covered call 头寸同时存在时，组合风险如何度量；目标是最大化权利金收入，还是最大化风险调整后收益；以及如何把交易成本、期权流动性、指派风险和被截断的上行收益写进目标函数或约束条件。最后，提问者还问：应该用均值-方差优化，还是约束优化或蒙特卡洛模拟？整体上，帖子把问题边界描述得较完整，但没有回答、没有数据，也没有结论；因此目前只能看作一份研究议题清单。", "key_points": ["提问者自己把问题拆成五个具体控制变量：合约数（受持股数约束）、行权价、到期日、组合层风险度量、目标函数（权利金 vs 风险调整收益），是帖子里信息量最高的部分", "可操作思路（非帖内回答）：合约数上用整数约束 floor(持股数/合约乘数) 加上按标的、行业的敞口上限；行权价先用隐含波动率相对已实现波动率的溢价（IV-RV spread）配合历史回测来筛选；再用蒙特卡洛模拟路径来度量指派概率和组合层 VaR，优于直接套用均值-方差", "风险点：被截断的上行收益与卖 put 的尾部结构相似，遇到单边牛市时组合相对基准会明显跑输；流动性差的个股期权买卖价差可能吞噬大部分权利金；除息日前深度实值 call 的提前指派会直接打乱持仓计划"], "quant_relevance": "组合构建 / 权重优化；执行 / 交易成本（期权端流动性、指派的处理）", "possible_use_case": "先把现有的股票多头组合喂进一个带整数约束的凸优化器：每只标的的合约数为 floor(持股/100)，目标定为组合 delta 调整后的夏普最大化，并约束持仓整体的 delta 不低于 0.6；再用蒙特卡洛模拟得到每个候选行权价的指派概率与到期收益分布，回测时把期权的 bid-ask 价差和佣金按真实逐笔数据扣掉，最后与“只买指数买权、保持完全 delta 敞口”的基准相比。", "limitations": "这是社区提问帖，当前没有回答、没有回测结果，也没有任何量化指标；原文缺乏量化证据，摘要基于定性描述。帖子中提出的方法适用性仍需自建数据和成本假设来验证，不能直接当作研究结论引用；此外，卖期权的收益结构天然依赖低波动环境，样本外表现会随波动率状态显著漂移。", "read_priority": "低", "key_figures_md": "", "relevance_score": 6.8, "novelty_score": 9.78, "academic_score": 5.5, "discussion_score": 3.0, "actionable_score": 6.5, "final_score": 6.571, "display_title": "流动性、优化、期权、组合实践讨论", "tldr": "社区提问：多标的 covered call overlay 的合约数量、行权价选择与组合层风险约束该如何量化，当前无人回答", "core_value": "对你的量化工作帮助：把它当作流动性、优化、期权、组合的实盘经验线索，用来补充回测假设、交易成本假设或风控检查清单。", "key_points_list": ["提问者自己把问题拆成五个具体控制变量：合约数（受持股数约束）、行权价、到期日、组合层风险度量、目标函数（权利金 vs 风险调整收益），是帖子里信息量最高的部分", "可操作思路（非帖内回答）：合约数上用整数约束 floor(持股数/合约乘数) 加上按标的、行业的敞口上限；行权价先用隐含波动率相对已实现波动率的溢价（IV-RV spread）配合历史回测来筛选；再用蒙特卡洛模拟路径来度量指派概率和组合层 VaR，优于直接套用均值-方差", "风险点：被截断的上行收益与卖 put 的尾部结构相似，遇到单边牛市时组合相对基准会明显跑输；流动性差的个股期权买卖价差可能吞噬大部分权利金；除息日前深度实值 call 的提前指派会直接打乱持仓计划"], "reference_url": "https://quant.stackexchange.com/questions/87987/how-can-a-covered-call-overlay-strategy-be-optimized-across-a-diversified-equity", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "组合构建", "priority_label": "低", "source_type_label": "论坛"}, {"id": "4a21373cfc1278c9c70e6ab01e928f01bbcab3a9bae73a166db0c47a149bfa2f", "source": "CoinDesk", "source_type": "crypto_news", "title": "Live updates: Bitcoin trading near $45,000, recovering from overnight plunge", "url": "https://www.coindesk.com/markets/2026/12/15/live-news-bitcoin-slides-below-usd45-000-as-dollar-eyes-eighth-weekly-gain", "authors": [], "published_at": "2026-12-15", "collected_at": "2026-12-15T16:35:06Z", "raw_text": "U.S. stocks are set to rebound from big losses on Monday, while crypto remains under pressure.", "abstract": "U.S. stocks are set to rebound from big losses on Monday, while crypto remains under pressure.", "content_hash": "11c6d7c01d66bb87d0ab9bb4e8f9849b5277a5dd8be7314d14b2973fc63cff2d", "category": "Crypto Quant", "tags": ["bitcoin", "crypto"], "language": "en", "metadata": {"feed_url": "https://www.coindesk.com/arc/outboundfeeds/rss/"}, "one_line_summary": "比特币隔夜跌破 45,000 美元后回升，美元指数迈向第八周连涨，强美元宏观环境持续压制加密资产", "technical_summary": "核心矛盾是强美元周期与风险资产反弹之间的背离。比特币在隔夜交易中跌破 45,000 美元关口，随后回升至 45,000 美元附近震荡；与此同时，美元指数正朝第八周连续上涨迈进，美股在周一大幅下跌后准备反弹，但加密资产未跟随股市修复。对量化交易而言，关键信号是美元指数连续第八周走强，这通常对应加密资产宏观流动性收紧，此时 BTC 与美股的相关性趋于减弱。", "key_points": ["BTC 隔夜跌破 45,000 美元后回升至 45,000 附近；美元指数迈向第八周连涨，美股周一大幅下跌后准备反弹，加密资产未跟涨。", "可把美元指数第八周连涨视为加密宏观风险开关：在美元指数走强的交易时段，下调 BTC 多头杠杆或收紧止损；同时关注 BTC 与美股日内相关性的衰减。", "原文仅为盘中快讯，未给出成交量、资金费率、清算数据与具体美元指数点位；45,000 美元是整数关口，存在被当作止损触发信号的风险。"], "quant_relevance": "风险建模 / 因子：美元指数连涨第八周，是加密资产宏观 beta 中直接的负向因子；可用于调整 BTC 多头暴露并校准美元-加密相关性阈值，也影响组合层面的风险预算。", "possible_use_case": "把美元指数周线连涨状态作为 BTC 日内方向过滤因子：美元指数周线八连涨期间，BTC 多单仓位上限下调，并禁止逆势加仓；同时监控 BTC 跌破 45,000 整数关口后是否触发程序化止损；在事件驱动型策略中，把此类盘中快讯的发布时间作为事件标记，统计快讯发布后 30 分钟的收益分布。", "limitations": "原文只有两句话的盘中快讯，没有成交量、资金费率、清算量、ETF 资金流和具体美元指数点位，无法构建定量信号；价格信息可能滞后，且“回升”缺乏幅度量化；单日盘中波动不能代表趋势反转，需用后续多日数据复核；美元走强与加密下跌的历史相关性在 2023–2024 年多次出现减弱，需自行回测验证。", "read_priority": "高", "key_figures_md": "", "relevance_score": 6.1, "novelty_score": 9.78, "academic_score": 5.617, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.829, "display_title": "加密资产加密市场新闻情报", "tldr": "比特币隔夜跌破 45,000 美元后回升，美元指数迈向第八周连涨，强美元宏观环境持续压制加密资产", "core_value": "对你的量化工作帮助：围绕加密资产补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["BTC 隔夜跌破 45,000 美元后回升至 45,000 附近；美元指数迈向第八周连涨，美股周一大幅下跌后准备反弹，加密资产未跟涨。", "可把美元指数第八周连涨视为加密宏观风险开关：在美元指数走强的交易时段，下调 BTC 多头杠杆或收紧止损；同时关注 BTC 与美股日内相关性的衰减。", "原文仅为盘中快讯，未给出成交量、资金费率、清算数据与具体美元指数点位；45,000 美元是整数关口，存在被当作止损触发信号的风险。"], "reference_url": "https://www.coindesk.com/markets/2026/12/15/live-news-bitcoin-slides-below-usd45-000-as-dollar-eyes-eighth-weekly-gain", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "e550dd17be0dac16ea320639926d00cfa7d462d1719fa1ae5d517370de231dcc", "source": "Decrypt", "source_type": "crypto_news", "title": "Morning Minute: Will Clavicular Save Bitcoin?", "url": "https://decrypt.co/385147/morning-minute-will-clavicular-save-bitcoin", "authors": [], "published_at": "2026-12-15", "collected_at": "2026-12-15T16:35:07Z", "raw_text": "The 20-year-old looksmaxxing streamer just earned Nic Carter's endorsement for his Bitcoin knowledge. Is this how Gen Z gets into crypto?", "abstract": "The 20-year-old looksmaxxing streamer just earned Nic Carter's endorsement for his Bitcoin knowledge. Is this how Gen Z gets into crypto?", "content_hash": "8db4ad37c08e77dc8d1d3a01535efc49b7cf799dac19af54c5bdd7b232260869", "category": "Crypto Quant", "tags": ["bitcoin", "crypto"], "language": "en", "metadata": {"feed_url": "https://decrypt.co/feed"}, "one_line_summary": "20岁主播 Clavicular 获 Nic Carter 背书，比特币散户传播转向 Gen Z 网红渠道", "technical_summary": "报道的核心是一则人物叙事：20 岁的 looksmaxxing 类主播 Clavicular 因其比特币知识获得 Castle Island Ventures 合伙人 Nic Carter 的公开认可，媒体借此讨论「Gen Z 如何进入加密市场」。原文不含任何价格、成交量、资金流或链上指标，属于典型的人物/文化类早报条目，唯一可提取的结构性信息是加密信息的传播路径正从机构研报转向年轻网红流量池。", "key_points": ["核心事件：20岁主播 Clavicular 因比特币知识获 Nic Carter 公开背书，原文未披露任何价格、资金流或链上数据，全文为人物叙事。", "可操作信息：可作为「网红/KOL 叙事驱动散户资金流」的另类数据观察点，纳入社交媒体提及量、新开户数等指标交叉验证。", "局限：全文不足 100 词且内容重复，无任何量化证据与时间戳数据，Nic Carter 背书属于个人观点而非机构立场，无法据此构建可回测信号。"], "quant_relevance": "数据工程（散户情绪/叙事信号的另类数据源）；因子/alpha 信号（社交媒体影响力事件的短周期情绪因子）", "possible_use_case": "把 Clavicular、Nic Carter 等人名与对应日期作为事件标签写入 KOL 情绪事件库，与当日 BTC 日内波动率、社交提及量做事件研究（Event Study），检验网红背书是否伴随散户净流入。", "limitations": "原文缺乏量化证据，摘要基于定性描述；内容为人物文化话题，没有可回测的价格/成交量/链上数据；来源为单一媒体转述，未给出 Nic Carter 具体言论原文与时间；对策略改进无直接帮助。", "read_priority": "低", "key_figures_md": "", "relevance_score": 5.4, "novelty_score": 9.78, "academic_score": 5.671, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.627, "display_title": "加密资产加密市场新闻情报", "tldr": "20岁主播 Clavicular 获 Nic Carter 背书，比特币散户传播转向 Gen Z 网红渠道", "core_value": "对你的量化工作帮助：围绕加密资产补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["核心事件：20岁主播 Clavicular 因比特币知识获 Nic Carter 公开背书，原文未披露任何价格、资金流或链上数据，全文为人物叙事。", "可操作信息：可作为「网红/KOL 叙事驱动散户资金流」的另类数据观察点，纳入社交媒体提及量、新开户数等指标交叉验证。", "局限：全文不足 100 词且内容重复，无任何量化证据与时间戳数据，Nic Carter 背书属于个人观点而非机构立场，无法据此构建可回测信号。"], "reference_url": "https://decrypt.co/385147/morning-minute-will-clavicular-save-bitcoin", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "低", "source_type_label": "加密市场新闻"}, {"id": "31bbd9b8d8804b47999ea86a2a147e42915842de3d284b14ec45bf8da27b9cb3", "source": "The Block", "source_type": "crypto_news", "title": "Ledger details randomness flaw affecting some Bitcoin Taproot users and multiple wallet apps in postmortem", "url": "https://www.theblock.co/news/business/2026-12-15-ledger-details-randomness-flaw-affecting-some-bitcoin-taproot-users-and-multiple-wallet-apps-in-postmortem-455465", "authors": [], "published_at": "2026-12-15", "collected_at": "2026-12-15T16:35:06Z", "raw_text": "Ledger detailed the randomness flaw affecting certain crypto wallet apps that could allow attackers to recover private keys.", "abstract": "Ledger detailed the randomness flaw affecting certain crypto wallet apps that could allow attackers to recover private keys.", "content_hash": "21541e8f123601480ee97962f75dc13f5d3d21251ff7d01b545a3bf5e0e341c0", "category": "Crypto Quant", "tags": ["bitcoin", "crypto"], "language": "en", "metadata": {"feed_url": "https://www.theblock.co/rss.xml"}, "one_line_summary": "Ledger 事后复盘承认随机数生成缺陷：部分 Bitcoin Taproot 用户与多个钱包 App 的私钥可被攻击者还原", "technical_summary": "Ledger 在事后复盘中说明了其随机数生成环节的缺陷：随机性不足使私钥的可预测性上升，攻击者可据此还原私钥。受影响范围被描述为「部分 Bitcoin Taproot 用户」以及「多个钱包 App」，即问题不止停留在单设备、而是延伸到使用相关实现的下游钱包软件。官方以 postmortem 形式公开，意味着漏洞在被披露前已进入处理流程。对量化团队的直接含义是：自托管签名环节、以及做市/套利仓位所依赖的钱包基础设施，存在一次性归零的尾部风险，而非价格波动风险。原文为快讯式报道，未给出受影响地址数量、金额规模或已发生利用的证据。", "key_points": ["Ledger 确认随机数（RNG）缺陷可使攻击者还原私钥，影响部分 Bitcoin Taproot 用户与多个钱包 App", "自营量化团队应立即审计自托管钱包与签名服务是否调用受影响实现，尤其服务于 Taproot 地址的部分，未打补丁前暂停该地址归集与新开仓", "原文为摘要式复盘报道，无受影响地址数、损失金额、漏洞窗口期与利用证据，真实暴露面无法量化"], "quant_relevance": "风险建模（托管与私钥安全敞口）+ 数据工程（依赖链审计）", "possible_use_case": "作为加密策略风控清单的排查项：列出团队所有自托管/半托管签名路径（持仓钱包、做市库存钱包、归集钱包），核对是否依赖 Ledger 相关库、是否使用 Taproot 地址；对受影响地址执行资产迁移到新生成的密钥，并保留迁移记录以便事后对账。", "limitations": "信息密度极低，原文仅两句话转述，无技术细节（缺陷位置、触发条件、是否需要物理接触设备）、无时间线与补丁版本号、无损失数据；无法据此判断是否已有资金被盗，也无法区分「理论可利用」与「已被利用」。作为加密媒体快讯，需回溯 Ledger 官方 postmortem 原文再确认范围与修复状态。", "read_priority": "高", "key_figures_md": "", "relevance_score": 5.4, "novelty_score": 9.78, "academic_score": 5.655, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.624, "display_title": "加密资产加密市场新闻情报", "tldr": "Ledger 事后复盘承认随机数生成缺陷：部分 Bitcoin Taproot 用户与多个钱包 App 的私钥可被攻击者还原", "core_value": "对你的量化工作帮助：围绕加密资产补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["Ledger 确认随机数（RNG）缺陷可使攻击者还原私钥，影响部分 Bitcoin Taproot 用户与多个钱包 App", "自营量化团队应立即审计自托管钱包与签名服务是否调用受影响实现，尤其服务于 Taproot 地址的部分，未打补丁前暂停该地址归集与新开仓", "原文为摘要式复盘报道，无受影响地址数、损失金额、漏洞窗口期与利用证据，真实暴露面无法量化"], "reference_url": "https://www.theblock.co/news/business/2026-12-15-ledger-details-randomness-flaw-affecting-some-bitcoin-taproot-users-and-multiple-wallet-apps-in-postmortem-455465", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "1869ecdd5c88bffe78b6ab03ec30a94e7e61c4283e757071cd69a814ad3c5c7c", "source": "CoinTelegraph", "source_type": "crypto_news", "title": "EU regulator urges crypto users to avoid unauthorized providers", "url": "https://cointelegraph.com/news/esma-urge-avoid-unauthorized-providers-mica?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "authors": [], "published_at": "2026-12-15", "collected_at": "2026-12-15T16:35:06Z", "raw_text": "The EU’s securities watchdog is advising crypto users to verify their providers’ MiCA authorization or risk losing access to regulatory protections.", "abstract": "The EU’s securities watchdog is advising crypto users to verify their providers’ MiCA authorization or risk losing access to regulatory protections.", "content_hash": "585777c4f85dbcd70f2d83732070b0d056bf6cfd26a48e74c5ad682de336ed62", "category": "Crypto Quant", "tags": ["crypto", "risk"], "language": "en", "metadata": {"feed_url": "https://cointelegraph.com/rss"}, "one_line_summary": "ESMA 呼吁加密用户核验平台是否持有 MiCA 牌照，未授权平台用户将失去监管保护，欧盟账户的交易所清退风险上升", "technical_summary": "ESMA 针对 MiCA 授权向欧盟加密用户发出核查提示：在使用某平台前先确认该平台是否持有 MiCA 牌照，未获授权的平台上的用户将无法获得 MiCA 框架下的监管保护。这条提示背后，是欧盟对无牌经营平台在成员国层面启动清退。原文只给出表态本身，没有提供牌照名单、生效日期或处罚措施。", "key_points": ["ESMA 呼吁加密用户核验平台是否获得 MiCA 授权；对于未获授权的平台，欧盟用户将失去监管保护与投诉救济。", "交易对手需要核对牌照：拉取 ESMA 和各国监管机构发布的 MiCA 授权名单，与自用交易所、托管方清单做差集，标出会受欧盟清退影响的交易场所。", "原文只有标题和重复副标题，没有数字、没有日期、也没有具体平台名单；监管喊话不等于强制清退时点，需以 ESMA 官方公告为准。"], "quant_relevance": "风险建模：交易对手准入与账户迁移风险，需要把监管牌照状态作为交易所存活概率的一个因子。", "possible_use_case": "每月把 ESMA 与各国 NCA 的 MiCA 授权名单同步到交易所准入表，列出未持牌但仍在使用的场所，作为清退前的资金迁移与策略迁移预案；把“欧盟用户可交易场所变化”标记为影响 BTC/ETH 现货和永续盘口深度的潜在冲击事件，在事件窗口收紧跨所价差策略的仓位上限。", "limitations": "原文信息密度极低，仅有标题和重复的副标题，没有任何量化数据、也没有明确生效日期或被点名的平台，原文缺乏量化证据，摘要基于定性描述；ESMA 是监管指引而非个案执法，实际下架与账户清退节奏由各成员国的 NCA 决定，存在时点不确定性；未授权平台不一定立刻消失，但其欧元出入金通道与法币清算会先受影响，需独立查证官方文件后再纳入风控。", "read_priority": "高", "key_figures_md": "", "relevance_score": 4.9, "novelty_score": 9.78, "academic_score": 5.685, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.479, "display_title": "加密资产、风险、监管加密市场新闻情报", "tldr": "ESMA 呼吁加密用户核验平台是否持有 MiCA 牌照，未授权平台用户将失去监管保护，欧盟账户的交易所清退风险上升", "core_value": "对你的量化工作帮助：把它当作加密资产、风险、监管案例，用来补充异常交易监控、市场操纵风险、大宗商品执行和合规审计的场景库。", "key_points_list": ["ESMA 呼吁加密用户核验平台是否获得 MiCA 授权；对于未获授权的平台，欧盟用户将失去监管保护与投诉救济。", "交易对手需要核对牌照：拉取 ESMA 和各国监管机构发布的 MiCA 授权名单，与自用交易所、托管方清单做差集，标出会受欧盟清退影响的交易场所。", "原文只有标题和重复副标题，没有数字、没有日期、也没有具体平台名单；监管喊话不等于强制清退时点，需以 ESMA 官方公告为准。"], "reference_url": "https://cointelegraph.com/news/esma-urge-avoid-unauthorized-providers-mica?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "43b8c89023fe8d9bd39a47f5c8951acdef710e9c33ef86dfb2970553d48ec2e0", "source": "CoinTelegraph", "source_type": "crypto_news", "title": "Hong Kong taps wholesale CBDC for after-hours derivatives trading", "url": "https://cointelegraph.com/news/hong-kong-wholesale-cbdc-derivatives-trading?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "authors": [], "published_at": "2026-12-15", "collected_at": "2026-12-15T16:35:06Z", "raw_text": "Hong Kong’s new wholesale CBDC payment system supports after-hours derivatives trading ahead of a planned 75-minute session extension in March 2027.", "abstract": "Hong Kong’s new wholesale CBDC payment system supports after-hours derivatives trading ahead of a planned 75-minute session extension in March 2027.", "content_hash": "86fe551c3ccc11e854bdd42fd4655d4441280dcd66d58fd1e29aa10a8af25ce8", "category": "Options / Volatility", "tags": ["derivatives"], "language": "en", "metadata": {"feed_url": "https://cointelegraph.com/rss"}, "one_line_summary": "香港批发型CBDC支付系统接入盘后衍生品交易结算，配合2027年3月延长75分钟交易时段，亚洲夜盘流动性窗口将被重定价", "technical_summary": "传统衍生品盘后交易受限于日终清算与支付窗口关闭，保证金调拨和结算无法实时完成。香港以批发型CBDC作为代币化结算层，把支付与结算推进到盘后时段，使衍生品在常规清算窗口之外仍可完成交割。该安排是为2027年3月盘后交易时段延长75分钟做前置准备。对量化交易者而言，这意味着香港衍生品的可交易时长和结算节奏都会改变，日内波动率的时段结构、盘后缺口风险和保证金调度模型都需要重新标定。", "key_points": ["批发型CBDC结算层已支持盘后衍生品交易，配合2027年3月盘后时段延长75分钟。", "盘后结算打通后，香港衍生品的保证金调拨与交割时点前移，可减少隔夜跳空暴露。", "原文为短讯，未披露参与机构、结算币种、是否覆盖加密衍生品及具体上线时间。"], "quant_relevance": "执行 / 交易成本（盘后保证金与结算时点变化）；数据工程与波动率建模（交易时段延长改变日内周期性）", "possible_use_case": "可作为亚洲时段衍生品与加密永续合约日内波动率模型的时段结构输入：把盘后75分钟作为独立波动区段重新估计，并据此调整隔夜持仓限额和保证金缓冲；对做港美跨市场价差的策略，需重算港股衍生品收盘与新结算时点之间的套利窗口。", "limitations": "原文仅两句话的短讯，除「75分钟」「2027年3月」外无任何数据、参与机构、币种或技术细节，也没有说明是否涉及加密衍生品或稳定币结算；批发型CBDC多为机构间场景，对零售加密交易的传导路径不明确，需查证发行方与交易所公告原文后才能用于建模假设。", "read_priority": "高", "key_figures_md": "", "relevance_score": 4.9, "novelty_score": 9.78, "academic_score": 5.685, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.479, "display_title": "期权 / 波动率加密市场新闻情报", "tldr": "香港批发型CBDC支付系统接入盘后衍生品交易结算，配合2027年3月延长75分钟交易时段，亚洲夜盘流动性窗口将被重定价", "core_value": "对你的量化工作帮助：围绕期权 / 波动率补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["批发型CBDC结算层已支持盘后衍生品交易，配合2027年3月盘后时段延长75分钟。", "盘后结算打通后，香港衍生品的保证金调拨与交割时点前移，可减少隔夜跳空暴露。", "原文为短讯，未披露参与机构、结算币种、是否覆盖加密衍生品及具体上线时间。"], "reference_url": "https://cointelegraph.com/news/hong-kong-wholesale-cbdc-derivatives-trading?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "期权 / 波动率", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "36c709e51278bd3e61e520841ee394b5a384612515f545bac4a2dd491d2ab8cb", "source": "Quant StackExchange", "source_type": "forum", "title": "Constant Maturity Treasury (CMT) trades vs Constant Maturity Swap (CMS) - bucketed risk", "url": "https://quant.stackexchange.com/questions/87986/constant-maturity-treasury-cmt-trades-vs-constant-maturity-swap-cms-bucket", "authors": ["Randor"], "published_at": "2026-12-15", "collected_at": "2026-12-15T16:35:06Z", "raw_text": "How is the market calculating risk for CMT trades? In particular I refer to the bond-swap basis", "abstract": "How is the market calculating risk for CMT trades? In particular I refer to the bond-swap basis", "content_hash": "ffccb81fd18c032762110a04c69b20a3db1b9cf0fded209b1e38b559822266cc", "category": "Risk Management", "tags": ["risk"], "language": "en", "metadata": {"feed_url": "https://quant.stackexchange.com/feeds"}, "one_line_summary": "CMT 债券-互换基差如何按期限桶计量风险——固定收益风险对冲的关键实务问题（仅有提问、无解答）", "technical_summary": "讨论的核心话题是 CMT（常期限国债，以国债为基准）交易与 CMS（常期限互换，以互换利率为基准）交易的风险分解方法差异，尤其是两者之间的债券-互换基差（bond-swap basis）该如何按期限桶切分风险。提问者想知道市场实务中 CMT 交易（含 bond-swap basis）的风险计量惯例——是按关键期限（key-rate）逐桶做灵敏度，还是对基差单独设桶。该帖仅抛出问题，正文未给出解答或社区共识，因此无法从原文确认真实市场计量口径。", "key_points": ["问题聚焦 CMT 债券腿与 CMS 互换腿之间的基差（bond-swap basis）如何按期限桶分解和计量风险。", "实务上需分别对 CMT 腿、CMS 腿按关键期限桶做 key-rate/tenor 灵敏度，并对基差单独设桶对冲；原文未提供具体方法与口径。", "该帖只有提问、无解答，市场惯例无法据此确认；CMT（国债基准）与 CMS（互换基准）凸性和报价惯例不同，直接同桶化易造成风险错配。"], "quant_relevance": "风险建模：固定收益/利率衍生品风险引擎的期限桶（key-rate/tenor bucketing）设计与基差对冲。", "possible_use_case": "在搭建或校准 CMT-CMS 债券互换基差的期限桶风险引擎时，以该问题为需求起点，梳理 CMT 腿、CMS 腿和基差各自的桶化方案与对冲工具。", "limitations": "这是社区讨论且原文仅有提问、没有解答或量化指标，属于信息密度极低的内容；任何关于市场计量口径的结论都需要用实际报价/成交数据独立验证，不能直接作为研究依据。", "read_priority": "低", "key_figures_md": "", "relevance_score": 4.9, "novelty_score": 9.78, "academic_score": 4.119, "discussion_score": 3.0, "actionable_score": 4.5, "final_score": 5.394, "display_title": "风险实践讨论", "tldr": "CMT 债券-互换基差如何按期限桶计量风险——固定收益风险对冲的关键实务问题（仅有提问、无解答）", "core_value": "对你的量化工作帮助：把它当作风险的实盘经验线索，用来补充回测假设、交易成本假设或风控检查清单。", "key_points_list": ["问题聚焦 CMT 债券腿与 CMS 互换腿之间的基差（bond-swap basis）如何按期限桶分解和计量风险。", "实务上需分别对 CMT 腿、CMS 腿按关键期限桶做 key-rate/tenor 灵敏度，并对基差单独设桶对冲；原文未提供具体方法与口径。", "该帖只有提问、无解答，市场惯例无法据此确认；CMT（国债基准）与 CMS（互换基准）凸性和报价惯例不同，直接同桶化易造成风险错配。"], "reference_url": "https://quant.stackexchange.com/questions/87986/constant-maturity-treasury-cmt-trades-vs-constant-maturity-swap-cms-bucket", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "风险管理", "priority_label": "低", "source_type_label": "论坛"}, {"id": "5da434d2a789bf85a3351a18966af16548887c97748a4317d4cd612c1317798e", "source": "Quant StackExchange", "source_type": "forum", "title": "Estimating executable fills and censoring when DEX liquidity disappears between public snapshots", "url": "https://quant.stackexchange.com/questions/87985/estimating-executable-fills-and-censoring-when-dex-liquidity-disappears-between", "authors": ["Philip"], "published_at": "2026-12-14", "collected_at": "2026-12-15T16:35:06Z", "raw_text": "I am running a paper-only study of Solana memecoin launches using public snapshots (not launch-block execution or privileged flow). No variant has proven positive expectancy after modeled costs. Two artifacts motivate this question. First, latest-snapshot position management showed about +12% per trade, while chronological path-accurate replay flipped it to about -1%. Second, an epoch reset force-closed a position seconds before liquidity nearly vanished; under the frozen exit rule it was an approximately 94% loss. Hard stops also frequently gap through triggers because the next observable snapshot is already far lower. Entries/exits currently use live-recorded marks with modeled fees, slippage, and lag; rejected signals, resets, and prior epochs are kept; unique tokens are the unit; gaps are excluded, not interpolated. Specific question: what is a defensible estimator / sensitivity bound for executable entry and exit prices when liquidity can disappear between polls? In particular, should unobservable or vanished-liquidity exits be treated as (a) last observable mark, (b) a stressed haircut to that mark, (c) total loss, or (d) censored with bounds reported — and what literature or test would justify the choice before a frozen validation window?", "abstract": "I am running a paper-only study of Solana memecoin launches using public snapshots (not launch-block execution or privileged flow). No variant has proven positive expectancy after modeled costs. Two artifacts motivate this question. First, latest-snapshot position management showed about +12% per trade, while chronological path-accurate replay flipped it to about -1%. Second, an epoch reset force-closed a position seconds before liquidity nearly vanished; under the frozen exit rule it was an approximately 94% loss. Hard stops also frequently gap through triggers because the next observable snapshot is already far lower. Entries/exits currently use live-recorded marks with modeled fees, slippage, and lag; rejected signals, resets, and prior epochs are kept; unique tokens are the unit; gaps are excluded, not interpolated. Specific question: what is a defensible estimator / sensitivity bound for executable entry and exit prices when liquidity can disappear between polls? In particular, should unobservable or vanished-liquidity exits be treated as (a) last observable mark, (b) a stressed haircut to that mark, (c) total loss, or (d) censored with bounds reported — and what literature or test would justify the choice before a frozen validation window?", "content_hash": "0f24946753e61522ee2bf6f19ad35dd3abe9ad64fc8f495023672bc4c4a9cb0b", "category": "Market Microstructure", "tags": ["execution", "liquidity", "slippage"], "language": "en", "metadata": {"feed_url": "https://quant.stackexchange.com/feeds"}, "one_line_summary": "Solana memecoin 快照回测：最新快照计价 +12%/笔、路径准确回放变 -1%/笔，社区共识是对流动性消失的退出做删失+边界而非用最后可见 mark", "technical_summary": "议题是 Solana memecoin 公开快照回测里的成交可执行性问题：当一个仓位在两次轮询之间流动性蒸发，退出价无法观测，该怎么计价。作者自己给出的两个证据很直白——用最新快照做持仓管理时每笔约 +12%，改成按时间顺序的路径准确回放后翻成约 -1%；另有一次 epoch reset 强平在流动性消失前几秒执行，按冻结的退出规则算下来约 -94% 亏损；硬止损也经常跳空穿价，因为下一个可见快照价格已经低很多。社区主流结论是不要把这类退出按最后可见 mark 计价（这是乐观偏差来源），而应显式当作删失样本，用 (b) stressed haircut 加 (d) 报上下界 为主，把 (c) 全损当最坏边界，(a) 只作为上界而非中心估计；在冻结验证窗口之前，用敏感性矩阵证明结论对退出假设不敏感，再决定最终规则。", "key_points": ["用最后可见 mark 计价会把 -1%/笔的实际回放虚构成 +12%/笔，流动性消失的退出必须按删失处理和报边界", "落地做法：每个未观测退出跑三情景（最后 mark / stressed haircut / 全损），出 expectancy 区间，只保留悲观情景仍为正的信号", "跳空止损和 epoch reset 强平让成交远差于触发价，且单快照数据极易过拟合，需留出未见时间窗做冻结验证"], "quant_relevance": "执行 / 交易成本 + 研究工具 / 工作流提效（回测成交假设与偏差校正）", "possible_use_case": "把现有回测器的 exit 逻辑改成 censored-exit hook：对每个不可观测退出记录 (token, 时间戳, 最后可见 mark)，并行输出三档价格情景，汇总出 expectancy 的上下界矩阵；只把悲观情景下仍为正的信号送进冻结验证窗口，其余信号视为被流动性删失而剔除。", "limitations": "这是社区讨论帖，提问者只给出了自己回放的三个数字（+12%/−1%/−94%），没有公开数据、代码或统计检验，四种处理方案的优劣需要自己在数据上验证；帖子未指定具体 haircut 幅度或文献（删失回归、幸存者/下线偏差类研究的引用需自行补全）；仅覆盖 Solana memecoin 场景，迁移到 CEX 订单簿或其他 DEX 需重新校准成本与滑点模型。", "read_priority": "高", "key_figures_md": "", "relevance_score": 4.2, "novelty_score": 9.565, "academic_score": 5.5, "discussion_score": 3.0, "actionable_score": 4.5, "final_score": 5.348, "display_title": "交易执行、流动性、滑点实践讨论", "tldr": "Solana memecoin 快照回测：最新快照计价 +12%/笔、路径准确回放变 -1%/笔，社区共识是对流动性消失的退出做删失+边界而非用最后可见 mark", "core_value": "对你的量化工作帮助：把它当作交易执行、流动性、滑点的实盘经验线索，用来补充回测假设、交易成本假设或风控检查清单。", "key_points_list": ["用最后可见 mark 计价会把 -1%/笔的实际回放虚构成 +12%/笔，流动性消失的退出必须按删失处理和报边界", "落地做法：每个未观测退出跑三情景（最后 mark / stressed haircut / 全损），出 expectancy 区间，只保留悲观情景仍为正的信号", "跳空止损和 epoch reset 强平让成交远差于触发价，且单快照数据极易过拟合，需留出未见时间窗做冻结验证"], "reference_url": "https://quant.stackexchange.com/questions/87985/estimating-executable-fills-and-censoring-when-dex-liquidity-disappears-between", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "市场微观结构", "priority_label": "高", "source_type_label": "论坛"}], "source_stats": {"arXiv": 6, "Quant StackExchange": 3, "CoinDesk": 1, "Decrypt": 1, "The Block": 1, "CoinTelegraph": 2}, "category_counts": {"LLM / Agents for Quant": 2, "Machine Learning for Finance": 3, "Market Microstructure": 2, "Portfolio Construction": 1, "Crypto Quant": 4, "Options / Volatility": 1, "Risk Management": 1}, "section_counts": {"ai_quant_tools": 5, "deep_learning_quant": 4, "daily_news": 5}, "sections": [{"key": "deep_learning_quant", "label": "深度学习量化未来", "description": "技术主线：深度学习、强化学习、Transformer、图神经网络、表征学习、订单簿预测、金融时间序列大模型等在量化里的应用。"}, {"key": "ai_quant_tools", "label": "AI 量化工具", "description": "工具主线：能提升量化研究效率的 AI 工具、代码仓库、研究自动化、智能体、回测/数据工程工具和可接入团队工作流的基础设施。"}, {"key": "daily_news", "label": "Crypto 市场每日 Top 5", "description": "加密市场新闻主线：来自 CoinDesk、CoinTelegraph、The Block、Decrypt、Blockworks 等主流媒体当日最重要的 Crypto 市场报道。"}], "category_labels": {"Alpha / Factor Research": "阿尔法 / 因子研究", "Statistical Arbitrage": "统计套利", "Portfolio Construction": "组合构建", "Risk Management": "风险管理", "Options / Volatility": "期权 / 波动率", "Market Microstructure": "市场微观结构", "Execution / Transaction Cost": "交易执行 / 交易成本", "Machine Learning for Finance": "金融机器学习", "LLM / Agents for Quant": "量化大模型 / 智能体", "Crypto Quant": "加密资产量化", "Data Engineering": "数据工程", "Backtesting / Research Tools": "回测 / 研究工具", "Industry / Career": "行业 / 职业 / 合规", "Unclassified": "未分类"}, "priority_labels": {"High": "高", "Medium": "中", "Low": "低", "高": "高", "中": "中", "低": "低"}, "source_type_labels": {"paper": "论文", "forum": "论坛", "github": "代码仓库", "blog": "博客", "news": "新闻", "social": "社交媒体", "zhihu": "知乎", "x": "X", "quantml": "QuantML", "crypto_news": "加密市场新闻"}, "report_config": {"max_items_per_category": 5, "max_total_items": 60, "executive_brief_items": 5}}</script>
+  <script>
+    const payload = JSON.parse(document.getElementById('dashboard-data').textContent);
+    const items = payload.items || [];
+    const categoryLabels = payload.category_labels || {};
+    const priorityLabels = payload.priority_labels || {};
+    const sourceTypeLabels = payload.source_type_labels || {};
+    const state = {
+      query: '',
+      section: 'All',
+      category: 'All',
+      sort: 'score',
+      activeId: items[0]?.id || null,
+    };
+
+    const priorityRank = { High: 3, Medium: 2, Low: 1, '高': 3, '中': 2, '低': 1 };
+    const $ = (id) => document.getElementById(id);
+
+    // --- Feedback ---
+    const _feedbackStore = JSON.parse(localStorage.getItem('quant-feedback') || '{}');
+    function getFeedback(id) { return _feedbackStore[id] || 0; }
+    function setFeedback(id, signal) {
+      if (_feedbackStore[id] === signal) { delete _feedbackStore[id]; signal = 0; }
+      else { _feedbackStore[id] = signal; }
+      localStorage.setItem('quant-feedback', JSON.stringify(_feedbackStore));
+      fetch('http://localhost:8080/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, signal }),
+      }).catch(() => {});
+    }
+
+    function init() {
+      $('report-date').textContent = payload.report_date + ' - 主力源：arXiv / 知乎 / QuantML / 大型论坛 - 生成时间 ' + payload.generated_at;
+      $('metric-items').textContent = items.length;
+      $('metric-categories').textContent = new Set(items.map((item) => item.category)).size;
+      $('metric-high').textContent = items.filter((item) => priorityLabel(item.read_priority) === '高').length;
+      $('metric-avg').textContent = averageScore(items).toFixed(1);
+
+      buildSectionControls();
+      buildCategoryControls();
+      buildSourceList();
+      bindControls();
+      render();
+    }
+
+    function bindControls() {
+      $('search').addEventListener('input', (event) => {
+        state.query = event.target.value.trim().toLowerCase();
+        render();
+      });
+      $('category-select').addEventListener('change', (event) => {
+        state.category = event.target.value;
+        render();
+      });
+      $('section-select').addEventListener('change', (event) => {
+        state.section = event.target.value;
+        render();
+      });
+      $('sort-select').addEventListener('change', (event) => {
+        state.sort = event.target.value;
+        render();
+      });
+    }
+
+    function buildCategoryControls() {
+      const counts = countBy(items, 'category');
+      const categories = Object.keys(counts).sort();
+      const select = $('category-select');
+      select.innerHTML = option('All', `全部细分标签 (${items.length})`) +
+        categories.map((category) => option(category, `${categoryLabel(category)} (${counts[category]})`)).join('');
+
+      const list = $('category-list');
+      list.innerHTML = categoryButton('All', items.length) +
+        categories.map((category) => categoryButton(category, counts[category])).join('');
+
+      list.querySelectorAll('button').forEach((button) => {
+        button.addEventListener('click', () => {
+          state.category = button.dataset.category;
+          select.value = state.category;
+          if (state.category === 'All') {
+            state.section = 'All';
+            $('section-select').value = 'All';
+          }
+          render();
+        });
+      });
+    }
+
+    function buildSectionControls() {
+      const counts = payload.section_counts || {};
+      const sections = payload.sections || [];
+      const select = $('section-select');
+      select.innerHTML = option('All', `全部主线 (${items.length})`) +
+        sections
+          .filter((section) => counts[section.key])
+          .map((section) => option(section.key, `${section.label} (${counts[section.key]})`))
+          .join('');
+
+      const list = $('section-list');
+      list.innerHTML = sectionButton('All', '全部', items.length) +
+        sections
+          .filter((section) => counts[section.key])
+          .map((section) => sectionButton(section.key, section.label, counts[section.key]))
+          .join('');
+
+      list.querySelectorAll('button').forEach((button) => {
+        button.addEventListener('click', () => {
+          state.section = button.dataset.section;
+          select.value = state.section;
+          if (state.section === 'All') {
+            state.category = 'All';
+            $('category-select').value = 'All';
+          }
+          render();
+        });
+      });
+    }
+
+    function buildSourceList() {
+      const stats = payload.source_stats || {};
+      const entries = Object.entries(stats)
+        .filter(([source]) => !source.startsWith('fetched:'))
+        .sort((a, b) => b[1] - a[1]);
+      $('source-list').innerHTML = entries.length
+        ? entries.map(([source, count]) => `<li><span>${escapeHtml(source)}</span><b>${count}</b></li>`).join('')
+        : '<li><span>暂无来源统计</span><b>0</b></li>';
+    }
+
+    function render() {
+      let visible = items.filter(matchesFilters);
+      visible = sortItems(visible);
+      if (!visible.some((item) => item.id === state.activeId)) {
+        state.activeId = visible[0]?.id || null;
+      }
+
+      $('feed-title').textContent = feedTitle();
+      $('result-count').textContent = `展示 ${visible.length} 条 - 两条主线每条最多 ${payload.report_config.max_items_per_category} 条`;
+      renderSectionActive();
+      renderCategoryActive();
+      renderItems(visible);
+      renderDetail(visible.find((item) => item.id === state.activeId) || visible[0]);
+    }
+
+    function matchesFilters(item) {
+      const sectionMatch = state.section === 'All' || (item.report_sections || []).includes(state.section);
+      if (!sectionMatch) return false;
+      const categoryMatch = state.category === 'All' || item.category === state.category;
+      if (!categoryMatch) return false;
+      if (!state.query) return true;
+      const haystack = [
+        item.title,
+        item.display_title,
+        item.source,
+        item.source_type,
+        item.category,
+        categoryLabel(item.category),
+        sectionLabel(item.report_sections?.[0]),
+        sourceTypeLabel(item.source_type),
+        priorityLabel(item.read_priority),
+        item.one_line_summary,
+        item.technical_summary,
+        item.quant_relevance,
+        item.possible_use_case,
+        item.tldr,
+        item.core_value,
+        ...(item.key_points_list || []),
+        item.reference_url,
+      ].join(' ').toLowerCase();
+      return haystack.includes(state.query);
+    }
+
+    function sortItems(list) {
+      return [...list].sort((a, b) => {
+        if (state.sort === 'priority') {
+          return (priorityRank[b.read_priority] || 0) - (priorityRank[a.read_priority] || 0)
+            || b.final_score - a.final_score;
+        }
+        if (state.sort === 'source') {
+          return a.source.localeCompare(b.source) || b.final_score - a.final_score;
+        }
+        return b.final_score - a.final_score;
+      });
+    }
+
+    function renderCategoryActive() {
+      document.querySelectorAll('.category-button').forEach((button) => {
+        button.classList.toggle('active', button.dataset.category === state.category);
+      });
+    }
+
+    function renderSectionActive() {
+      document.querySelectorAll('.section-button').forEach((button) => {
+        button.classList.toggle('active', button.dataset.section === state.section);
+      });
+    }
+
+    function itemCard(item) {
+      const sec = item.report_sections?.[0] || 'other';
+      const sig = getFeedback(item.id);
+      return `
+        <article class="item ${item.id === state.activeId ? 'active' : ''}"
+                 data-id="${escapeAttr(item.id)}"
+                 data-section="${escapeAttr(sec)}">
+          <div class="item-top">
+            <h3>${escapeHtml(item.display_title || item.title)}</h3>
+            <div class="score">${Number(item.final_score).toFixed(1)}</div>
+          </div>
+          <div class="meta">
+            <span class="tag">${escapeHtml(categoryLabel(item.category))}</span>
+            <span class="tag">${escapeHtml(item.source)}</span>
+            <span class="tag">${escapeHtml(priorityLabel(item.read_priority))}</span>
+          </div>
+          ${readerFormat(item, true)}
+          <div class="feedback-row">
+            <button class="feedback-btn ${sig === 1 ? 'active-up' : ''}" data-feedback="1" title="有用">👍</button>
+            <button class="feedback-btn ${sig === -1 ? 'active-down' : ''}" data-feedback="-1" title="跳过">👎</button>
+            <span class="feedback-hint">${sig === 1 ? '已标记有用' : sig === -1 ? '已标记跳过' : ''}</span>
+          </div>
+        </article>
+      `;
+    }
+
+    function sectionGroupHeader(section, count) {
+      return `
+        <div class="section-group-header" data-section="${escapeAttr(section.key)}">
+          <span class="section-group-title">${escapeHtml(section.label)}</span>
+          <span class="section-group-count">${count} 条</span>
+        </div>
+      `;
+    }
+
+    function renderItems(visible) {
+      const container = $('items');
+      if (!visible.length) {
+        container.innerHTML = '<div class="empty">当前筛选条件下没有匹配内容。</div>';
+        return;
+      }
+
+      let html = '';
+      if (state.section === 'All') {
+        // Group by section in defined order, with a header for each group
+        const grouped = {};
+        for (const item of visible) {
+          const sec = item.report_sections?.[0] || 'other';
+          if (!grouped[sec]) grouped[sec] = [];
+          grouped[sec].push(item);
+        }
+        for (const section of (payload.sections || [])) {
+          const group = grouped[section.key];
+          if (!group || !group.length) continue;
+          html += sectionGroupHeader(section, group.length);
+          html += group.map((item) => itemCard(item)).join('');
+        }
+        // Append any items that fell into 'other' (shouldn't normally happen)
+        if (grouped['other']?.length) {
+          html += grouped['other'].map((item) => itemCard(item)).join('');
+        }
+      } else {
+        html = visible.map((item) => itemCard(item)).join('');
+      }
+
+      container.innerHTML = html;
+      container.querySelectorAll('.item').forEach((node) => {
+        node.addEventListener('click', () => {
+          state.activeId = node.dataset.id;
+          render();
+        });
+      });
+      container.querySelectorAll('.feedback-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const itemNode = btn.closest('.item');
+          setFeedback(itemNode.dataset.id, parseInt(btn.dataset.feedback, 10));
+          render();
+        });
+      });
+    }
+
+    function renderDetail(item) {
+      const detail = $('detail');
+      if (!item) {
+        detail.innerHTML = '<div class="empty">选择一条内容查看详情。</div>';
+        return;
+      }
+
+      detail.innerHTML = `
+        <h2>${escapeHtml(item.display_title || item.title)}</h2>
+        <div class="meta">
+          <span class="tag">${escapeHtml(categoryLabel(item.category))}</span>
+          <span class="tag">${escapeHtml(sourceTypeLabel(item.source_type))}</span>
+          <span class="tag">${escapeHtml(priorityLabel(item.read_priority))}</span>
+        </div>
+
+        ${readerFormat(item, false)}
+
+        <div class="detail-block">
+          <h3>评分拆解</h3>
+          <div class="breakdown">
+            ${bar('相关性', item.relevance_score)}
+            ${bar('新颖度', item.novelty_score)}
+            ${bar('学术性', item.academic_score)}
+            ${bar('讨论度', item.discussion_score)}
+            ${bar('可行动性', item.actionable_score)}
+          </div>
+        </div>
+
+      `;
+    }
+
+    function readerFormat(item, compact) {
+      const points = itemKeyPoints(item);
+      return `
+        <div class="reader-format ${compact ? 'compact' : ''}">
+          <div class="reader-block">
+            <h4>1. 这篇文章的太长不读</h4>
+            <p>${escapeHtml(item.tldr || item.one_line_summary || '')}</p>
+          </div>
+          <div class="reader-block">
+            <h4>2. 核心价值，对我量化的工作能够提供什么样的帮助</h4>
+            <p>${escapeHtml(item.core_value || '')}</p>
+          </div>
+          <div class="reader-block">
+            <h4>3. 关键核心点 / 论文或帖子摘要</h4>
+            <ol>${points.map((point) => `<li>${escapeHtml(point)}</li>`).join('')}</ol>
+          </div>
+          <div class="reader-block">
+            <h4>4. 原文链接</h4>
+            ${referenceHtml(item)}
+          </div>
+        </div>
+      `;
+    }
+
+    function itemKeyPoints(item) {
+      const points = Array.isArray(item.key_points_list)
+        ? item.key_points_list
+        : (Array.isArray(item.key_points) ? item.key_points : []);
+      const clean = points.filter(Boolean).slice(0, 3);
+      return clean.length ? clean : ['需要打开原文进一步确认方法、数据和适用边界。'];
+    }
+
+    function referenceHtml(item) {
+      const url = item.reference_url || '';
+      if (!url) return '<p>暂无可打开链接</p>';
+      return `
+        <a class="reader-reference" href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer">打开原文</a>
+        <small class="reference-url">${escapeHtml(url)}</small>
+      `;
+    }
+
+    function bar(label, value) {
+      const score = Number(value || 0);
+      const width = Math.max(0, Math.min(100, score * 10));
+      return `
+        <div class="bar">
+          <span>${label}</span>
+          <div class="bar-track"><div class="bar-fill" style="width: ${width}%"></div></div>
+          <b>${score.toFixed(1)}</b>
+        </div>
+      `;
+    }
+
+    function countBy(list, key) {
+      return list.reduce((acc, item) => {
+        acc[item[key]] = (acc[item[key]] || 0) + 1;
+        return acc;
+      }, {});
+    }
+
+    function averageScore(list) {
+      if (!list.length) return 0;
+      return list.reduce((sum, item) => sum + Number(item.final_score || 0), 0) / list.length;
+    }
+
+    function option(value, label) {
+      return `<option value="${escapeAttr(value)}">${escapeHtml(label)}</option>`;
+    }
+
+    function sectionButton(section, label, count) {
+      return `
+        <button class="category-button section-button" type="button" data-section="${escapeAttr(section)}">
+          <span>${escapeHtml(label)}</span>
+          <span class="count">${count}</span>
+        </button>
+      `;
+    }
+
+    function categoryButton(category, count) {
+      return `
+        <button class="category-button" type="button" data-category="${escapeAttr(category)}">
+          <span>${escapeHtml(category === 'All' ? '全部' : categoryLabel(category))}</span>
+          <span class="count">${count}</span>
+        </button>
+      `;
+    }
+
+    function categoryLabel(category) {
+      return categoryLabels[category] || category;
+    }
+
+    function sectionLabel(sectionKey) {
+      const section = (payload.sections || []).find((item) => item.key === sectionKey);
+      return section ? section.label : '其他';
+    }
+
+    function feedTitle() {
+      const parts = [];
+      if (state.section !== 'All') parts.push(sectionLabel(state.section));
+      if (state.category !== 'All') parts.push(categoryLabel(state.category));
+      return parts.length ? parts.join(' / ') : '今日情报';
+    }
+
+    function priorityLabel(priority) {
+      return priorityLabels[priority] || priority;
+    }
+
+    function sourceTypeLabel(sourceType) {
+      return sourceTypeLabels[sourceType] || sourceType;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function escapeAttr(value) {
+      return escapeHtml(value).replaceAll('`', '&#096;');
+    }
+
+    init();
+  </script>
+</body>
+</html>
