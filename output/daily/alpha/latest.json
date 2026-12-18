@@ -1,48 +1,49 @@
 {
-  "alpha_name": "BTC亏损供应极值反转",
-  "hypothesis": "量子恐慌引发的连环抛售使链上套牢筹码比例升至11年极值，被迫卖出接近衰竭时资金费率转负，追跌的动量空头与高杠杆多头去化成为对手盘，容易引发短期反向逼空。",
-  "signal_logic": "数据字段：①链上每日「亏损供应占比」(Percent Supply in Loss, BTC:1d)；②日线SOPR/实现亏损额；③Binance与Bybit BTCUSDT、ETHUSDT永续8h资金费率及1h OHLCV。计算：对亏损供应占比取过去8年滚动百分位（或固定阈值），并对资金费率做3日滚动均值。触发条件（日频，UTC 00:00 收盘判定，次日开盘进场）：亏损供应占比 ≥ 历史95分位（当前约60%附近、11年新高区）且 24h 实现亏损 > 近1年1.5倍标准差 且 永续资金费率3日均值 < 0（或 < 历史10分位）；方向：做多 BTC、ETH 等权（永续或现货，杠杆≤2x）。平仓条件：亏损供应占比回落至 <45% 分位，或持仓满20个交易日，以先到者为准。备选镜像信号（可选做空）：Strategy STRC 折价扩大且 mNAV<1 时，视为财库融资渠道受限→强制抛压前移，降低多头仓位。",
+  "alpha_name": "爆仓反转与恐慌背离多头",
+  "hypothesis": "永续合约市场在急跌后，杠杆多头会被强制平仓并引发流动性真空出清；此时散户情绪指标（恐慌贪婪指数）仍停留在极度恐慌区间，但价格已经出现数日内最强反弹，说明抛压来自被迫卖出而非基本面，知情资金会在爆仓出清后的1-3天进场，对手盘是延迟反应的散户和在低流动性中追跌做空的高频做市商。",
+  "signal_logic": "数据字段：(1) Binance BTCUSDT 永续合约 1h K 线（close、volume）；(2) Coinglass 24h 聚合爆仓额（long+short liquidation notional）；(3) alternative.me Fear&Greed 日频指数；(4) Binance /fapi/v1/fundingRate 8h 资金费率；(5) Binance /fapi/v1/openInterest 持仓量。计算：liquidation_ratio = 过去24h爆仓额 / 过去30日爆仓额中位数；mom_24h = close_t / close_{t-24} - 1；funding_8h_mean = 过去3个结算周期资金费率均值。触发条件（每日 UTC 00:00 评估，日频）：liquidation_ratio ≥ 3.0 且 mom_24h ≥ +4% 且 F&G 指数 ≤ 30（价格涨而情绪仍处恐慌，形成背离）且 funding_8h_mean < 0.01%（说明空头没有被过度拥挤、反弹不是空头回补的假象）。持仓方向：触发后下一根 1h K 线开盘做多 BTCUSDT 永续，杠杆 1–2x；持有 48h 后在 UTC 00:00 平仓，或中途若 4h RSI(14) > 72 或 F&G 指数首次回升至 ≥ 55 则提前止盈出场。可选叠加腿：同时做多等权 ETHUSDT + SOLUSDT 永续，捕捉高 beta 反弹。",
   "data_needed": [
-    "Glassnode API：/v1/metrics/indicators/supply_loss（或 CryptoQuant `supply/profit_relative`、`blockchain/sopr_adjusted`）日线 BTC 亏损供应占比与SOPR",
-    "CoinMetrics Community API：CapRealUSD / SplyCur，用于交叉验证实现亏损额",
-    "Binance Futures API：fapi/v1/fundingRate + fapi/v1/klines（BTCUSDT、ETHUSDT 永续，8h资金费率与1h K线）",
-    "Bybit V5 API：/v5/market/funding/history + /v5/market/kline，用于资金费率与行情交叉校验",
-    "（可选）MSTR、STRC 美股日线（Yahoo/stooq）与 mNAV 数据，用于构建财库公司压力过滤"
+    "Binance 永续合约 1h K 线：/fapi/v1/klines?symbol=BTCUSDT&interval=1h（同时下 ETHUSDT、SOLUSDT）",
+    "Binance 资金费率历史：/fapi/v1/fundingRate?symbol=BTCUSDT&limit=1000（8h 结算）",
+    "Binance 持仓量历史：/futures/data/openInterestHist?symbol=BTCUSDT&period=1h",
+    "Coinglass 或 CoinAnk 聚合爆仓数据 API（24h 全市场爆仓额，按币种聚合）",
+    "alternative.me Fear & Greed Index：https://api.alternative.me/fng/?limit=0&format=json",
+    "（交叉验证）Bybit v5 /v5/market/kline 与 /v5/market/funding/history"
   ],
-  "backtest_approach": "资产池：BTCUSDT、ETHUSDT 永续（Binance/Bybit 主力合约，含资金费率成本）；时间窗口：2015-01-01 至 2026-12-15（覆盖2015、2018、2022三次熊市底部，用于样本外检验）；频率：日频信号、1h 执行与止损；止损：入场后单日收盘跌破触发日最低价 -8%（或日线 -8% 硬止损），并设20日时间止损；评估指标：年化收益率、Sharpe、Sortino、最大回撤、Calmar、20/60日无条件前向收益、信号胜率、事件研究显著性与滚动前向验证（walk-forward），并与 BTC 买入持有基准及「仅资金费率」基线对比，确认超额来自链上极值条件。",
+  "backtest_approach": "资产池：BTCUSDT、ETHUSDT、SOLUSDT 永续合约（Binance 为主，Bybit 做数据一致性复核）；时间窗口：2021-01-01 至 2026-12-17（覆盖 2021-05、2022-06、2022-11、2024-08、2025 多次爆仓级联事件）；频率：日频信号、1h 执行与持仓监控；无杠杆 1x 为基准，另跑 2x 敏感性；止损：单笔 -8% 或 1.5×ATR(14) 硬止损，最长持有 48h。样本量预计 30–80 次触发。评估指标：年化夏普（对 BTC buy&hold 做超额）、最大回撤、胜率、盈亏比、profit factor、单笔最大亏损、事件层面 bootstrap 置信区间、以及“随机同时长多头入场”安慰剂对照；再做阈值敏感性网格（liquidation_ratio 2/3/5 × F&G 20/30/40）确认不是单点过拟合。",
   "supporting_sources": [
     {
-      "title": "Bitcoin losses point to worst bear market since 2015, senators scrutinize WLFI's bank charter, and more",
-      "url": "https://www.theblock.co/newsletters/the-daily/2026-12-16-bitcoin-worst-bear-market-since-2015-senators-scrutinize-wlfis-bank-charter-more-crypto-news-455704",
-      "why": "直接给出核心信号字段：BTC 亏损供应占比升至11年新高、套牢筹码进入极端区间，是历史底部反转条件的关键触发指标。"
+      "title": "Bitcoin rebounds back above $45,000 as 24-hour liquidations top $500 million",
+      "url": "https://www.theblock.co/news/markets/2026-12-17-bitcoin-rebounds-above-45000-24-hour-liquidations-top-500-million-455966",
+      "why": "直接给出今日触发样本：24h 爆仓超 5 亿美元、BTC 反弹 6.3% 回到 45.5K，是“爆仓额异常 + 24h 强反弹”条件的现实实例，也验证了 CoinGlass 类爆仓数据的可得性。"
     },
     {
-      "title": "The quantum sell-off and what’s next for crypto liquid funds",
-      "url": "https://www.theblock.co/newsletters/the-funding/2026-12-15-quantum-sell-off-whats-next-for-crypto-liquid-funds-455072",
-      "why": "确认本次三日 -30% 为叙事驱动、流动性驱动的被动抛售，且流动基金正在调整仓位，支持「被迫卖出造成的价格错位将均值回归」。"
+      "title": "Bitcoin Bounces But Fear Index Stays Low: Is a Double Bottom Forming?",
+      "url": "https://decrypt.co/385303/bitcoin-bounces-fear-index-double-bottom-forming",
+      "why": "提供情绪背离这一关键过滤条件：数周最佳单日反弹但恐慌指数仍在低位，正是本 alpha 的核心触发特征（价格涨、情绪仍恐慌）。"
     },
     {
-      "title": "Bitcoin could bottom at $40K or sink to $30K, CryptoQuant CEO says",
-      "url": "https://cointelegraph.com/markets/bitcoin-could-bottom-40k-sink-30k-cryptoquant-ceo?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-      "why": "链上数据方给出极端看空底部情景（现价约$44,000下方空间有限），用于设置止损与失效条件、验证赔率不对称。"
+      "title": "Bitcoin holds above $45K as tech stocks rally, ECB raises rates",
+      "url": "https://cointelegraph.com/news/bitcoin-reclaims-45k-tech-stocks-rally-ecb-raises-rates?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "说明本次反弹发生在 ECB 加息与 5 日 10 亿美元 ETF 净流出的逆风下，体现“利空不跌、被迫抛售已出清”的机制，支撑反弹由杠杆出清而非消息驱动的假设。"
     },
     {
-      "title": "Strategy's bitcoin 'floor' falls to $16,152 after STRC buybacks",
-      "url": "https://www.coindesk.com/markets/2026/12/16/strategy-cut-its-bitcoin-floor-price-to-usd16-152-through-strc-buybacks",
-      "why": "提供尾部风险的量化锚点（财库清算底价下移至$16,152），说明为何本次反弹需要严格止损，并可用于构建宏观压力过滤因子。"
+      "title": "Bitcoin's scariest signal is here and it has a bullish history",
+      "url": "https://www.coindesk.com/daybook-us/2026/12/17/bitcoin-s-scariest-signal-is-here-and-it-has-a-bullish-history",
+      "why": "支持极端信号反转的历史有效性（该信号历史上偏看涨），佐证“极端位置 + 情绪崩溃”类反向因子值得作为 alpha 来源被系统化测试。"
     }
   ],
   "risk_factors": [
-    "亏损供应占比的极端值可能在熊市中长期持续（2015、2018、2022均出现极值后继续阴跌1-3个月），单靠阈值容易买在半山腰",
-    "事件样本极少（约1-3次/年），阈值与窗口极易过拟合，需用分位数而非绝对值并做样本外与滚动验证",
-    "链上数据存在修订与发布延迟，可能导致信号在日线收盘后不可得，需用滞后一天的保守版本复核",
-    "量子叙事若继续升级（如Coinbase加速后量子迁移、保险续保审查），可能引发二次流动性冲击，多头被迫止损",
-    "永续资金费率在极端行情中可长时间深度为负，做多成本与爆仓风险上升；ST​RC 超额发行与财库公司融资中断可能带来额外抛压"
+    "爆仓数据依赖第三方聚合（Coinglass/CoinAnk），历史口径与交易所原生强平数据不一致，可能存在前视偏差或重述风险",
+    "事件样本稀少（预计 30–80 次），统计显著性有限，阈值网格容易过拟合",
+    "2024–2026 市场结构变化（ETF 资金流、机构做市深度增加）可能削弱爆仓级联后的反转弹性，反弹可能只是死猫跳并二次探底",
+    "恐慌指数为日频且更新有时滞，极限恐慌下继续单边下跌（如 2022-11）会导致连续止损",
+    "资金费率与持仓量在该场景下可能已被抢跑，导致入场滑点显著高于回测假设"
   ],
   "confidence": "medium",
-  "confidence_reason": "链上极值反转有跨越2015—2022多轮熊市的历史逻辑与明确可获取指标，但触发次数少、样本噪偏大，且本次为叙事驱动的量子恐慌，宏观机制与历史并不完全可比。",
-  "quick_start": "先下载数据：用 Glassnode 免费/试用 key 调 GET https://api.glassnode.com/v1/metrics/indicators/supply_loss?a=BTC&i=24h，或用 CryptoQuant 的 supply/profit_relative；缺失时用 CoinMetrics Community CSV 近似。另用 Binance fapi 拉 BTCUSDT/ETHUSDT 永续 8h fundingRate 与 1h K 线（2020今）。Pandas 侧写：df['loss_pct_rank']=rs['supply_loss'].rolling(2920).rank(pct=True)，再构造 signal = (rank>0.95) & (funding_3d<0)，统计该信号后20/60日收益分布并画2015/2018/2022三次底部的重合图，验证一次即决定是否进回测框架。",
+  "confidence_reason": "机制清晰（强制平仓造成的流动性真空 + 情绪指标滞后），且今天正好出现了教科书式的触发实例；但事件型 alpha 样本量小、爆仓数据非官方原生，需要严格用 Bybit/Binance 独立数据与前视偏差检查来验证。",
+  "quick_start": "第一步：跑一条命令拉数据并搭事件表——用 curl \"https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=1h&limit=1500\" 与 \"https://fapi.binance.com/fapi/v1/fundingRate?symbol=BTCUSDT&limit=1000\"、\"https://api.alternative.me/fng/?limit=0&format=json\" 落盘为 DataFrame；再用 Coinglass/CoinAnk 免费 API 拉取 BTC 日频 24h 爆仓额序列；随后按 signal_logic 计算 liquidation_ratio 与 mom_24h，筛出所有历史触发日，画触发后 1/4/8/24/48h 的平均收益曲线和胜率，先看方向对不对再补网格搜索与对照组。",
   "model": "deepseek-reasoner",
-  "date": "2026-12-16",
-  "generated_at": "2026-12-16T10:16:35Z"
+  "date": "2026-12-18",
+  "generated_at": "2026-12-18T02:09:51Z"
 }

@@ -1,0 +1,1086 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>samson 量化情报台 - 2026-12-18</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --panel: #ffffff;
+      --ink: #202124;
+      --muted: #5f6368;
+      --line: #dadce0;
+      --blue: #1a73e8;
+      --red: #ea4335;
+      --yellow: #fbbc04;
+      --green: #34a853;
+      --blue-soft: #e8f0fe;
+      --green-soft: #e6f4ea;
+      --yellow-soft: #fef7e0;
+      --red-soft: #fce8e6;
+      --shadow: 0 1px 2px rgba(60, 64, 67, 0.16), 0 8px 24px rgba(60, 64, 67, 0.10);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at top left, rgba(66, 133, 244, 0.07), transparent 30%),
+        radial-gradient(circle at top right, rgba(251, 188, 4, 0.08), transparent 26%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Google Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) minmax(280px, 620px);
+      gap: 24px;
+      align-items: center;
+      padding: 16px 32px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(18px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand h1 {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand h1::before {
+      content: "";
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background:
+        conic-gradient(from 0deg, var(--blue) 0 25%, var(--red) 0 50%, var(--yellow) 0 75%, var(--green) 0 100%);
+      box-shadow: inset 0 0 0 7px #fff;
+    }
+
+    .date-pill {
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 170px 170px 150px;
+      gap: 10px;
+    }
+
+    .control {
+      height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel);
+      color: var(--ink);
+      padding: 0 12px;
+      outline: none;
+    }
+
+    .control:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.14);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 260px minmax(420px, 1fr) 420px;
+      gap: 22px;
+      padding: 24px 32px 36px;
+    }
+
+    .rail,
+    .detail {
+      position: sticky;
+      top: 86px;
+      height: calc(100vh - 112px);
+      overflow: auto;
+    }
+
+    .rail,
+    .detail,
+    .feed {
+      min-width: 0;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      padding: 12px;
+      box-shadow: 0 1px 2px rgba(60, 64, 67, 0.08);
+    }
+
+    .metric:nth-child(1) { border-top: 3px solid var(--blue); }
+    .metric:nth-child(2) { border-top: 3px solid var(--red); }
+    .metric:nth-child(3) { border-top: 3px solid var(--yellow); }
+    .metric:nth-child(4) { border-top: 3px solid var(--green); }
+
+    .metric b {
+      display: block;
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .metric span {
+      display: block;
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .section-label {
+      margin: 18px 0 8px;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .category-list {
+      display: grid;
+      gap: 7px;
+    }
+
+    .category-button {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      width: 100%;
+      min-height: 38px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ink);
+      padding: 8px 10px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .category-button:hover,
+    .category-button.active {
+      border-color: transparent;
+      background: var(--blue-soft);
+      color: #174ea6;
+    }
+
+    .count {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .source-list {
+      display: grid;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .source-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .feed-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .feed-header h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .result-count {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .items {
+      display: grid;
+      gap: 10px;
+    }
+
+    .section-group-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 2px 4px;
+      margin-top: 10px;
+      border-bottom: 2px solid var(--line);
+    }
+
+    .section-group-header:first-child {
+      margin-top: 0;
+    }
+
+    .section-group-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .section-group-header[data-section="deep_learning_quant"] .section-group-title { color: var(--blue); }
+    .section-group-header[data-section="ai_quant_tools"] .section-group-title { color: var(--green); }
+    .section-group-header[data-section="daily_news"] .section-group-title { color: var(--yellow); }
+
+    .section-group-count {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .item {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: 0 1px 2px rgba(60, 64, 67, 0.10);
+      padding: 18px;
+      cursor: pointer;
+      transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+    }
+
+    .item::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--blue), var(--red), var(--yellow), var(--green));
+    }
+
+    .item[data-section="deep_learning_quant"]::before { background: var(--blue); }
+    .item[data-section="ai_quant_tools"]::before { background: var(--green); }
+    .item[data-section="daily_news"]::before { background: var(--yellow); }
+
+    .item:hover,
+    .item.active {
+      border-color: #c6dafc;
+      box-shadow: var(--shadow);
+      transform: translateY(-2px);
+    }
+
+    .item-top {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .item h3 {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.28;
+    }
+
+    .score {
+      min-width: 54px;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: #174ea6;
+      padding: 6px 8px;
+      text-align: center;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .tag {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: #f1f3f4;
+      padding: 3px 8px;
+    }
+
+    .tag:nth-child(1) { background: var(--blue-soft); color: #174ea6; }
+    .tag:nth-child(2) { background: var(--green-soft); color: #137333; }
+    .tag:nth-child(3) { background: var(--yellow-soft); color: #8a5a00; }
+    .tag:nth-child(4) { background: var(--red-soft); color: #b3261e; }
+
+    .summary {
+      margin: 0;
+      color: #30342d;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .reference-link {
+      display: inline-flex;
+      width: fit-content;
+      border-top: 1px solid var(--line);
+      color: var(--blue);
+      padding-top: 9px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .reader-format {
+      display: grid;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .reader-format.compact {
+      gap: 8px;
+    }
+
+    .reader-block {
+      border-top: 1px solid var(--line);
+      padding-top: 9px;
+    }
+
+    .reader-block:first-child {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .reader-block h4 {
+      margin: 0 0 5px;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .reader-block p,
+    .reader-block li {
+      margin: 0;
+      color: #30342d;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .reader-block ol {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .reader-reference {
+      color: var(--blue);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+    }
+
+    .reference-url {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    .detail {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      padding: 18px;
+    }
+
+    .detail h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      line-height: 1.2;
+    }
+
+    .detail-block {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+
+    .detail-block h3 {
+      margin: 0 0 8px;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.02em;
+    }
+
+    .detail-block p,
+    .detail-block li {
+      color: #30342d;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .detail-block ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .breakdown {
+      display: grid;
+      gap: 8px;
+    }
+
+    .bar {
+      display: grid;
+      grid-template-columns: 118px 1fr 40px;
+      gap: 8px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .bar-track {
+      height: 7px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #e7eadf;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--blue), var(--green), var(--yellow), var(--red));
+    }
+
+    .open-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 38px;
+      margin-top: 16px;
+      border: 1px solid var(--blue);
+      border-radius: var(--radius);
+      color: var(--blue);
+      text-decoration: none;
+      padding: 0 12px;
+      font-weight: 700;
+    }
+
+    .feedback-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+
+    .feedback-btn {
+      background: #f1f3f4;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 120ms, border-color 120ms;
+    }
+
+    .feedback-btn:hover { background: var(--blue-soft); }
+    .feedback-btn.active-up { background: var(--green-soft); border-color: var(--green); }
+    .feedback-btn.active-down { background: var(--red-soft); border-color: var(--red); }
+
+    .feedback-hint {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .empty {
+      border: 1px dashed var(--line);
+      border-radius: var(--radius);
+      padding: 28px;
+      color: var(--muted);
+      background: var(--panel);
+    }
+
+    @media (max-width: 1180px) {
+      .layout {
+        grid-template-columns: 220px 1fr;
+      }
+
+      .detail {
+        position: static;
+        grid-column: 1 / -1;
+        height: auto;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .topbar {
+        grid-template-columns: 1fr;
+        padding: 14px;
+      }
+
+      .brand {
+        display: grid;
+        gap: 4px;
+      }
+
+      .brand h1 {
+        white-space: normal;
+        font-size: 21px;
+      }
+
+      .controls {
+        grid-template-columns: 1fr;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+        padding: 14px;
+      }
+
+      .rail,
+      .detail {
+        position: static;
+        height: auto;
+      }
+
+      .metric-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>samson 量化情报台</h1>
+        <span class="date-pill" id="report-date"></span>
+      </div>
+      <div class="controls">
+        <input class="control" id="search" type="search" placeholder="搜索标题、摘要、分类..." />
+        <select class="control" id="section-select"></select>
+        <select class="control" id="category-select"></select>
+        <select class="control" id="sort-select">
+          <option value="score">按评分排序</option>
+          <option value="priority">按优先级排序</option>
+          <option value="source">按来源排序</option>
+        </select>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="rail">
+        <div class="metric-grid">
+          <div class="metric"><b id="metric-items">0</b><span>报告条目</span></div>
+          <div class="metric"><b id="metric-categories">0</b><span>分类数量</span></div>
+          <div class="metric"><b id="metric-high">0</b><span>高优先级</span></div>
+          <div class="metric"><b id="metric-avg">0.0</b><span>平均评分</span></div>
+        </div>
+
+        <div class="section-label">两条主线</div>
+        <div class="category-list" id="section-list"></div>
+
+        <div class="section-label">细分标签</div>
+        <div class="category-list" id="category-list"></div>
+
+        <div class="section-label">主力来源</div>
+        <ul class="source-list" id="source-list"></ul>
+      </aside>
+
+      <section class="feed">
+        <div class="feed-header">
+          <h2 id="feed-title">今日情报</h2>
+          <span class="result-count" id="result-count"></span>
+        </div>
+        <div class="items" id="items"></div>
+      </section>
+
+      <aside class="detail" id="detail"></aside>
+    </main>
+  </div>
+
+  <script id="dashboard-data" type="application/json">{"report_date": "2026-12-18", "generated_at": "2026-12-18T02:09:51Z", "items": [{"id": "38a609879b098f755f90093919d48b181086c2ec4f6c4aefaf0ae9dc3aaed488", "source": "arXiv", "source_type": "paper", "title": "Learning Exploratory Equilibrium Mean-Variance Strategies under Position Constraints", "url": "http://arxiv.org/abs/2612.26265v1", "authors": ["Kun Wang", "Fu Zhang"], "published_at": "2026-12-16", "collected_at": "2026-12-18T01:57:26Z", "raw_text": "This paper studies a continuous-time exploratory equilibrium mean-variance portfolio problem with the risky-asset position restricted to [0,L], where the position constraint applies to the support of the policy distribution. An entropy term in the criterion encourages exploration, while the equilibrium formulation accounts for the time inconsistency of mean-variance preferences. We derive the constrained extended HJB system, show that its local entropy-regularized optimization problem admits a unique truncated-Gaussian optimizer, and provide a semi-analytical expression for the optimizer. This characterization guides the construction of an actor-critic algorithm with a B-spline location actor and two neural-network critics. In a Gaussian mean-return model, the learned policy is close to an independently computed constrained equilibrium benchmark. We compare polynomial, B-spline, radial basis function (RBF), and neural-network representations of the Gaussian location function, along with stage-wise refinements initialized from the polynomial actor. The polynomial, B-spline, and RBF representations achieve comparable accuracy, while polynomial initialization improves the performance of the neural-network actor. We also examine the effects of the position upper bound, exploration weight, and risk-aversion coefficient on the learned policy and portfolio.", "abstract": "This paper studies a continuous-time exploratory equilibrium mean-variance portfolio problem with the risky-asset position restricted to [0,L], where the position constraint applies to the support of the policy distribution. An entropy term in the criterion encourages exploration, while the equilibrium formulation accounts for the time inconsistency of mean-variance preferences. We derive the constrained extended HJB system, show that its local entropy-regularized optimization problem admits a unique truncated-Gaussian optimizer, and provide a semi-analytical expression for the optimizer. This characterization guides the construction of an actor-critic algorithm with a B-spline location actor and two neural-network critics. In a Gaussian mean-return model, the learned policy is close to an independently computed constrained equilibrium benchmark. We compare polynomial, B-spline, radial basis function (RBF), and neural-network representations of the Gaussian location function, along with stage-wise refinements initialized from the polynomial actor. The polynomial, B-spline, and RBF representations achieve comparable accuracy, while polynomial initialization improves the performance of the neural-network actor. We also examine the effects of the position upper bound, exploration weight, and risk-aversion coefficient on the learned policy and portfolio.", "content_hash": "661db15784298de3eb9068b6c43ba3a6cc0654e877b4834a97bc59da26355eae", "category": "Portfolio Construction", "tags": ["neural", "optimization", "portfolio", "risk", "variance"], "language": "en", "metadata": {"arxiv_categories": ["math.OC"]}, "one_line_summary": "带 [0,L] 仓位约束的连续时间熵正则均值-方差组合：局部最优是唯一截断高斯策略，B 样条 actor-critic 可复现约束均衡解", "technical_summary": "连续时间均值-方差目标因时间不一致问题无法直接动态规划，再叠加风险资产仓位只能落在 [0,L] 的硬约束（约束作用于策略分布的支撑而非均值），求解难度更高。做法是把熵正则项放进目标鼓励探索，用均衡（extended HJB）形式处理时间不一致，推导出带约束的扩展 HJB 系统，并证明局部熵正则优化问题存在唯一截断高斯最优解，给出半解析表达式。这个刻画直接指导算法设计：用 B 样条位置函数作 actor、两个神经网络作 critic 的 actor-critic 结构。在高斯均值-收益模型下，学到的策略与独立计算的约束均衡基准接近；四种位置函数表示（多项式、B 样条、RBF、神经网络）精度可比，且用多项式 actor 初始化能提升神经网络 actor 表现。论文还扫描仓位上限 L、探索权重、风险厌恶系数对策略与组合权重的影响。", "key_points": ["证明带支撑约束的熵正则均值-方差局部优化问题存在唯一截断高斯最优解，并给出半解析表达式；four 种 actor 表示误差可比，但多项式初始化能改善 NN actor 收敛", "算法只需高斯均值-收益模型（单风险资产，漂移项与波动率参数化）；actor-critic 架构简单，B 样条 actor 与双 NN critic 可直接复现，理论部分可独立校验，是相对低门槛的理论加数值验证", "摘要未给出夏普、收益、误差等任何具体数值，仅有“接近基准”“精度可比”的定性表述；验证完全在高斯均值-收益合成模型上，没有真实市场数据、交易成本与滑点，且约束作用于分布支撑使策略在边界处行为非正态，实盘映射到离散调仓需再处理"], "quant_relevance": "组合构建和权重优化：为带仓位上下限约束的均值-方差框架提供理论最优策略分布形式（截断高斯），可直接作为策略参数化骨架；熵项提供可控探索强度，用来权衡纯样本内优化和探索。", "possible_use_case": "把截断高斯位置函数形式直接替换现有约束均值-方差组合求解器的策略参数化：先在 A 股多头仓位 [0,1] 的日频股票池上运行截面测试，用熵权重扫描探索与风险厌恶的敏感性，再对照无约束解析解检验约束边界的权重差异。", "limitations": "摘要未给出夏普、收益、误差等量化数字，结果仅以“接近基准”“精度可比”的定性方式呈现，需要从 HTML 版图表核对具体误差量级；实验仅限高斯均值-收益合成模型，无真实市场样本外测试；未计入交易成本、滑点与离散调仓；学位论文级理论推导（扩展 HJB、半解析解）实现门槛偏高，且熵正则强度与探索权重的调参依赖人工扫描。", "read_priority": "中", "key_figures_md": "- **Figure（具体编号请看 HTML 版）**：高斯-位置函数四种表示（多项式、B 样条、RBF、神经网络）的精度对比，以及逐阶段细化与多项式初始化对 NN actor 的提升\n- **Figure（具体编号请看 HTML 版）**：仓位上限 L、熵探索权重、风险厌恶系数对学习策略分布与组合仓位的敏感性曲线\n- [原文图表（HTML版）](https://arxiv.org/html/2612.26265)", "relevance_score": 6.8, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 7.053, "display_title": "优化、组合、风险、方差研究论文", "tldr": "带 [0,L] 仓位约束的连续时间熵正则均值-方差组合：局部最优是唯一截断高斯策略，B 样条 actor-critic 可复现约束均衡解", "core_value": "对你的量化工作帮助：把它拆成一个组合构建复现任务，先验证优化、组合、风险、方差是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["证明带支撑约束的熵正则均值-方差局部优化问题存在唯一截断高斯最优解，并给出半解析表达式；four 种 actor 表示误差可比，但多项式初始化能改善 NN actor 收敛", "算法只需高斯均值-收益模型（单风险资产，漂移项与波动率参数化）；actor-critic 架构简单，B 样条 actor 与双 NN critic 可直接复现，理论部分可独立校验，是相对低门槛的理论加数值验证", "摘要未给出夏普、收益、误差等任何具体数值，仅有“接近基准”“精度可比”的定性表述；验证完全在高斯均值-收益合成模型上，没有真实市场数据、交易成本与滑点，且约束作用于分布支撑使策略在边界处行为非正态，实盘映射到离散调仓需再处理"], "reference_url": "http://arxiv.org/abs/2612.26265v1", "report_sections": ["deep_learning_quant"], "report_section_labels": ["深度学习量化未来"], "category_label": "组合构建", "priority_label": "中", "source_type_label": "论文"}, {"id": "15d6b4e476f4373e07c515688c066f1208058ffb2a1abba7bde7a76bd6e45d20", "source": "arXiv", "source_type": "paper", "title": "Sequential Admission and Predictive Participation of Symbolic Rules in Self-Evolving Agents under Delayed Feedback", "url": "http://arxiv.org/abs/2612.26143v1", "authors": ["Weiran Zhao", "Ting Gao"], "published_at": "2026-12-16", "collected_at": "2026-12-18T01:57:09Z", "raw_text": "When a self-evolving forecasting agent proposes a new symbolic rule, the holding-period return labels required to validate it have not yet settled. When should the rule be formally admitted, and how much may it participate during probation? We propose Martingale-CEGAR, decoupling reversible probationary weight from formal structural commitment. Candidates accumulate evidence across interleaved substreams matching the minimum causal settlement lag, latch daily, and commit at five-day decision boundaries. Absolute admission (CalAbs) tests cross-sectional ranking skill; same-stream joint admission (CalIUT) further requires paired rank gain over the parent on the same substream and step. Under explicit conditional-null assumptions on realized effective scores, we bound both online formal-promotion FDR (and time-uniform SupFDR) and the expected true-null shadow weight ratio at any pre-specified time and asset. In historical replays on CSI 300 and CSI 500 constituents, promotions occur in both pools under CalAbs, whereas all four BalancedIUT joint-gating paths record zero promotions. On CSI 500 under CalAbs, CART and LLM proposers promote 18 and 20 nodes over the full trajectory including warmup, achieving formal non-root participation in 393 and 357 of 432 evaluation epochs. The LLM proposer attains a five-day RankIC higher by 0.00092 and a full-sample Net Sharpe ratio lower by 0.0120. Across both pools and three historical windows, all six paired 95% confidence intervals for proposer Net Sharpe differences span zero, as do intervals comparing downstream deep-tail free-boundary exits against the matched no-risk baseline.", "abstract": "When a self-evolving forecasting agent proposes a new symbolic rule, the holding-period return labels required to validate it have not yet settled. When should the rule be formally admitted, and how much may it participate during probation? We propose Martingale-CEGAR, decoupling reversible probationary weight from formal structural commitment. Candidates accumulate evidence across interleaved substreams matching the minimum causal settlement lag, latch daily, and commit at five-day decision boundaries. Absolute admission (CalAbs) tests cross-sectional ranking skill; same-stream joint admission (CalIUT) further requires paired rank gain over the parent on the same substream and step. Under explicit conditional-null assumptions on realized effective scores, we bound both online formal-promotion FDR (and time-uniform SupFDR) and the expected true-null shadow weight ratio at any pre-specified time and asset. In historical replays on CSI 300 and CSI 500 constituents, promotions occur in both pools under CalAbs, whereas all four BalancedIUT joint-gating paths record zero promotions. On CSI 500 under CalAbs, CART and LLM proposers promote 18 and 20 nodes over the full trajectory including warmup, achieving formal non-root participation in 393 and 357 of 432 evaluation epochs. The LLM proposer attains a five-day RankIC higher by 0.00092 and a full-sample Net Sharpe ratio lower by 0.0120. Across both pools and three historical windows, all six paired 95% confidence intervals for proposer Net Sharpe differences span zero, as do intervals comparing downstream deep-tail free-boundary exits against the matched no-risk baseline.", "content_hash": "01d00e1442b9a8ff30925138572b44c8b02923ea1dd3d69c6c31e0f72038e3e8", "category": "LLM / Agents for Quant", "tags": ["agent", "forecasting", "llm", "risk"], "language": "en", "metadata": {"arxiv_categories": ["stat.AP", "q-fin.CP", "q-fin.ST", "stat.ML"]}, "one_line_summary": "Martingale-CEGAR 对延迟结算下的 LLM 符号规则实行可逆试用和在线 FDR 校准，在 CSI 500 上正式准入 20 条规则，但净夏普反而下降 0.0120", "technical_summary": "自进化预测 agent 提出新符号规则时，用于验证它的持有期收益标签还没有结算，无法立刻判断该接受还是拒绝，直接放入又会带来虚假发现风险。Martingale-CEGAR 把「可逆的试用权重」和「正式的结构承诺」拆开：候选规则在多个交错子流上积累证据，子流对齐最小因果结算滞后；证据每日累积，在 5 日决策边界提交。CalAbs 只检验截面排序能力，CalIUT 还要求在同一子流、同一步上与父节点配对，并取得相对父节点的排序增益。在条件零假设下，论文给出在线正式晋升 FDR、时间一致 SupFDR，以及任意时点/资产的真零假设影子权重期望比的上界。CSI 300 和 CSI 500 回放中，仅 CalAbs 路径产生晋升，四条 BalancedIUT 联合判定路径的晋升数全为 0；CSI 500 上 CART 与 LLM 提案分别晋升 18/20 个节点，正式非根节点参与覆盖 432 个评估 epoch 中的 393/357 个；LLM 提案 5 日 RankIC 高 0.00092，但全样本净夏普低 0.0120，6 个配对 95% 置信区间全部包含零。", "key_points": ["CSI 500 回放中，CalAbs 下 CART 和 LLM 提案分别晋升 18 和 20 个节点，正式非根节点参与的 epoch 分别为 393 和 357（共 432）；LLM 的 5 日 RankIC 高 0.00092，但净夏普低 0.0120，6 个配对 95% CI 全部跨零，说明晋升不等于获得收益。", "框架不依赖具体模型，CART 或 LLM 提案器均可接入，只需按最小因果结算滞后构造交错子流并每日累积证据；在 CalIUT 下，BalancedIUT 的 4 条联合判定路径的晋升数全为 0，说明该联合判定在同流配对增益检验上过于保守，几乎没有实际筛选出规则。", "FDR/SupFDR 结论依赖「已实现有效分数满足条件零假设」这一无法从数据中检验的假设；CalIUT 的零晋升说明该联合判定可能因检验功效不足，而非因为不存在有效规则；RankIC 提升仅 0.00092、净夏普为负，且无公开代码，实证证据不支持该结构带来优于现有多因子框架的收益。"], "quant_relevance": "因子/alpha 信号：为因子挖掘 agent 提供新因子在标签未结算时的延迟留样外准入框架；研究工具/工作流提效：在线 FDR/SupFDR 控制可作为 alpha 候选池的准入校验，防止过拟合因子入池。", "possible_use_case": "把现有因子挖掘 agent 的候选池接入这套准入逻辑：新因子先给影子权重，按持有期滞后切分交错子流，每日累积证据，5 日边界提交；用在线 FDR 校验替代人工阈值，先用历史 A 股日频数据回放，检查影子权重比，并确认晋升数与实盘夏普的对应关系，避免在没有净夏普增益时把规则转为正式入池。", "limitations": "实证只在 CSI 300 与 CSI 500 三个历史窗口上回放，且所有配对置信区间都跨零，因此未证明该聚类结构能带来可交易的 alpha；CalIUT 的零晋升样本暴露检验功效问题。FDR 保证依赖对已实现有效分数的条件零假设假设，不可从数据验证。RankIC 增益 0.00092 相对噪声极小，晋升节点数（18/20）在 432 个 epoch 上的持续性，可能只体现为影子权重下的路径依赖，而非稳定信号。论文未提及公开代码与具体交易成本/滑点参数，净夏普下降 0.0120 的成本归因无法拆解。", "read_priority": "中", "key_figures_md": "- **原文 HTML 版图表页（编号未在正文提取）**：CSI 500 上 CART 与 LLM 提案的晋升节点数和正式非根参与 epoch 数（18/20 个节点，393/357 of 432）\n- **原文 HTML 版表格（编号未在正文提取）**：两个股票池 × 三个历史窗口共 6 个配对 95% 置信区间（提案者净夏普差、深度尾部自由边界退出与无风险基线的差）\n- **原文 HTML 版理论部分**：在线正式晋升 FDR / 时间一致 SupFDR 边界与有效分数影子权重比的期望上界\n- [原文图表（HTML版）](https://arxiv.org/html/2612.26143)", "relevance_score": 6.1, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 6.843, "display_title": "预测、大模型、风险研究论文", "tldr": "Martingale-CEGAR 对延迟结算下的 LLM 符号规则实行可逆试用和在线 FDR 校准，在 CSI 500 上正式准入 20 条规则，但净夏普反而下降 0.0120", "core_value": "对你的量化工作帮助：把它拆成一个量化大模型 / 智能体复现任务，先验证预测、大模型、风险是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["CSI 500 回放中，CalAbs 下 CART 和 LLM 提案分别晋升 18 和 20 个节点，正式非根节点参与的 epoch 分别为 393 和 357（共 432）；LLM 的 5 日 RankIC 高 0.00092，但净夏普低 0.0120，6 个配对 95% CI 全部跨零，说明晋升不等于获得收益。", "框架不依赖具体模型，CART 或 LLM 提案器均可接入，只需按最小因果结算滞后构造交错子流并每日累积证据；在 CalIUT 下，BalancedIUT 的 4 条联合判定路径的晋升数全为 0，说明该联合判定在同流配对增益检验上过于保守，几乎没有实际筛选出规则。", "FDR/SupFDR 结论依赖「已实现有效分数满足条件零假设」这一无法从数据中检验的假设；CalIUT 的零晋升说明该联合判定可能因检验功效不足，而非因为不存在有效规则；RankIC 提升仅 0.00092、净夏普为负，且无公开代码，实证证据不支持该结构带来优于现有多因子框架的收益。"], "reference_url": "http://arxiv.org/abs/2612.26143v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "量化大模型 / 智能体", "priority_label": "中", "source_type_label": "论文"}, {"id": "55325e296c42bfe023b9a6b102cd82e828ba041f5481d62e3177a7b24ba3f16e", "source": "arXiv", "source_type": "paper", "title": "Re-encoding Continuous Markowitz Portfolio Optimization as Discrete QUBO Problems", "url": "http://arxiv.org/abs/2612.25382v1", "authors": ["Alireza Khodaei"], "published_at": "2026-12-15", "collected_at": "2026-12-18T01:57:26Z", "raw_text": "Continuous mean-variance portfolio optimization admits closed-form or quadratic-programming solutions, but practically relevant variants with lot-size or bit-encoded weights, integer holdings, and cardinality constraints are discrete and NP-hard. We re-encode these problems as Quadratic Unconstrained Binary Optimization (QUBO) instances suitable for quantum annealers and classical samplers, and evaluate two encodings: a bit-encoded weight-discretization QUBO for mean-variance and minimum-variance objectives, and a cardinality-constrained asset-selection QUBO built on a K-medoid market-graph formulation. Cardinality selection recovers the certified best-K subset, yet the in-sample optimum does not win out of sample, so it is a modeling capability rather than an out-of-sample advantage. A quartic volatility-band constraint is handled by outer-gamma bisection over degree-2 solves, which lands in band on all tested instances, whereas single-solve quadratization is only about half cap-feasible. Both Markowitz encodings are convex-cored and near-degenerate, leaving classical solvers little optimization gap for quantum hardware to exploit. The results are self-attested and limited to small instances.", "abstract": "Continuous mean-variance portfolio optimization admits closed-form or quadratic-programming solutions, but practically relevant variants with lot-size or bit-encoded weights, integer holdings, and cardinality constraints are discrete and NP-hard. We re-encode these problems as Quadratic Unconstrained Binary Optimization (QUBO) instances suitable for quantum annealers and classical samplers, and evaluate two encodings: a bit-encoded weight-discretization QUBO for mean-variance and minimum-variance objectives, and a cardinality-constrained asset-selection QUBO built on a K-medoid market-graph formulation. Cardinality selection recovers the certified best-K subset, yet the in-sample optimum does not win out of sample, so it is a modeling capability rather than an out-of-sample advantage. A quartic volatility-band constraint is handled by outer-gamma bisection over degree-2 solves, which lands in band on all tested instances, whereas single-solve quadratization is only about half cap-feasible. Both Markowitz encodings are convex-cored and near-degenerate, leaving classical solvers little optimization gap for quantum hardware to exploit. The results are self-attested and limited to small instances.", "content_hash": "22f85be1f11f39fbfa99f0c2cfea2b575b7d0dd1ebc527f1c552cb6e1a03e858", "category": "Portfolio Construction", "tags": ["optimization", "portfolio", "variance", "volatility"], "language": "en", "metadata": {"arxiv_categories": ["cs.CE"]}, "one_line_summary": "把 Markowitz 组合优化重编码为 QUBO：基数约束能选回最优 K 子集，但样本内最优在样本外跑输", "technical_summary": "连续均值-方差组合优化有闭式解或 QP 解，但一旦加入整手交易、位编码权重、整数持仓、基数约束就变成 NP-hard 离散问题。作者把这类问题重编码为 QUBO，评估了两种编码：(1) 位编码权重离散化 QUBO，处理均值-方差和最小方差目标；(2) 基于 K-medoid 市场图的基数约束资产选择 QUBO。结果显示基数选择能复原经认证的最优 best-K 子集，但样本内最优在样本外不占优，说明这只是建模能力而非样本外优势。四次波动带约束用 degree-2 求解上的 outer-gamma 二分处理，在所有测试实例上都落入带内，而单次二次化只有约一半满足容量约束。两种 Markowitz 编码都是凸核、近退化的，经典求解器几乎不留优化间隙给量子硬件。", "key_points": ["K-medoid 市场图 QUBO 能复原经认证的最优 best-K 子集，但样本内最优在样本外不占优；四次波动带用 outer-gamma 二分在全部实例上落入带内，单次二次化仅约一半达标。", "两种 Markowitz 编码均为凸核且近退化，经典求解器几乎无优化间隙可留给量子硬件；需要同时对接量子退火器与经典采样器的 QUBO 求解栈，实现门槛高。", "结果均为自证（self-attested）且仅限小规模实例，无交易成本、换手和手续费建模，未见大规模样本外验证，样本内最优无法外推的直接证据也削弱了基数约束编码的实盘价值。"], "quant_relevance": "组合构建 / 权重优化；研究工具 / 工作流提效（面向量子退火与量子启发作求解器的编码方案）", "possible_use_case": "可作为组合构建中基数约束选股的 QUBO 编码参考；若要落地，先在自有 A 股/美股股票池上用小规模实例复现 K-medoid 市场图编码，比较其与 MILP 求解器在最优 K 子集选择和样本外夏普上的差距，再决定是否接入量子或量子启发作求解器。", "limitations": "全部结果自证且限于小规模实例；样本内最优在样本外不占优，意味着编码的建模能力未转化为实际收益优势；未考虑交易成本、滑点和换手约束；编码凸核近退化，经典求解器几乎无优化间隙，量子硬件暂无明显加速空间；无公开代码与大规模独立复现；四次约束的二分方案增加外层求解开销。", "read_priority": "中", "key_figures_md": "- **Figure（波动带约束处理对比）**：outer-gamma 二分 vs 单次二次化在四次波动带约束下的 cap-feasibility 命中率对比：全部命中 vs 约 50%\n- **Table（基数约束样本内外对比）**：认证最优 best-K 子集的样本内最优 vs 样本外表现对比，验证样本外无优势\n- [原文图表（HTML版）](https://arxiv.org/html/2612.25382)", "relevance_score": 6.1, "novelty_score": 9.355, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 6.801, "display_title": "优化、组合、方差、波动率研究论文", "tldr": "把 Markowitz 组合优化重编码为 QUBO：基数约束能选回最优 K 子集，但样本内最优在样本外跑输", "core_value": "对你的量化工作帮助：把它拆成一个组合构建复现任务，先验证优化、组合、方差、波动率是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["K-medoid 市场图 QUBO 能复原经认证的最优 best-K 子集，但样本内最优在样本外不占优；四次波动带用 outer-gamma 二分在全部实例上落入带内，单次二次化仅约一半达标。", "两种 Markowitz 编码均为凸核且近退化，经典求解器几乎无优化间隙可留给量子硬件；需要同时对接量子退火器与经典采样器的 QUBO 求解栈，实现门槛高。", "结果均为自证（self-attested）且仅限小规模实例，无交易成本、换手和手续费建模，未见大规模样本外验证，样本内最优无法外推的直接证据也削弱了基数约束编码的实盘价值。"], "reference_url": "http://arxiv.org/abs/2612.25382v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "组合构建", "priority_label": "中", "source_type_label": "论文"}, {"id": "5f61df531984a15c6ac84f13bae3eda0959884824264ee9379e83720cbc70b01", "source": "arXiv", "source_type": "paper", "title": "Surviving the Delay Cliff in Continuous Control RL: When Smooth Open-Loop Smith Prediction Beats Recurrent Policies and Neural Filtering", "url": "http://arxiv.org/abs/2612.25689v1", "authors": ["Manu Pareek", "Arya Shah", "Atul Purohit"], "published_at": "2026-12-16", "collected_at": "2026-12-18T01:57:23Z", "raw_text": "Continuous-control reinforcement learning policies trained without latency can lose most of their return when actions are delayed. Across five MuJoCo locomotion benchmarks, vanilla PPO loses 91% of its return under out-of-distribution delays of three to five steps. Recurrent and action-buffer baselines either generalize poorly to longer delays or sacrifice nominal return. Lightly regularized neural Smith prediction performs well under clean delays but is sensitive to observation noise. We compare open-loop prediction with learned innovation filtering using same-checkpoint and matched-regularization ablations across PPO, TD3, and zero-shot simulator transfer. At a four-step delay and Gaussian observation noise with standard deviation 0.05, matched-regularization open-loop prediction reaches a PPO-normalized interquartile mean return of 0.750, versus 0.380 for lightly regularized open loop. Regularizing policy actions along predictor residuals improves performance under a 25% gravity increase and under delay jitter, with a trade-off in nominal return. Learned filtering shows a narrower benefit: at noise standard deviation 0.10, it raises interquartile mean return from 0.719 to 0.724 on the same residual-coupled checkpoints (one-sided paired Wilcoxon p = 0.040). We derive a directional error-gain bound on action discrepancy and report a negative within-environment association between a rollout-based error-gain proxy and return. The results characterize when regularized open-loop prediction is sufficient and where filtering may help.", "abstract": "Continuous-control reinforcement learning policies trained without latency can lose most of their return when actions are delayed. Across five MuJoCo locomotion benchmarks, vanilla PPO loses 91% of its return under out-of-distribution delays of three to five steps. Recurrent and action-buffer baselines either generalize poorly to longer delays or sacrifice nominal return. Lightly regularized neural Smith prediction performs well under clean delays but is sensitive to observation noise. We compare open-loop prediction with learned innovation filtering using same-checkpoint and matched-regularization ablations across PPO, TD3, and zero-shot simulator transfer. At a four-step delay and Gaussian observation noise with standard deviation 0.05, matched-regularization open-loop prediction reaches a PPO-normalized interquartile mean return of 0.750, versus 0.380 for lightly regularized open loop. Regularizing policy actions along predictor residuals improves performance under a 25% gravity increase and under delay jitter, with a trade-off in nominal return. Learned filtering shows a narrower benefit: at noise standard deviation 0.10, it raises interquartile mean return from 0.719 to 0.724 on the same residual-coupled checkpoints (one-sided paired Wilcoxon p = 0.040). We derive a directional error-gain bound on action discrepancy and report a negative within-environment association between a rollout-based error-gain proxy and return. The results characterize when regularized open-loop prediction is sufficient and where filtering may help.", "content_hash": "f45c2d47d55638998c10cfe1ca3207e78a49b1f26a5555d78e087ac866325310", "category": "Machine Learning for Finance", "tags": ["neural", "reinforcement learning", "simulator"], "language": "en", "metadata": {"arxiv_categories": ["cs.LG", "cs.RO", "eess.SY"]}, "one_line_summary": "用匹配正则化的开环 Smith 预测器补偿 4 步动作延迟，把 PPO 归一化回报从 0.380 提升到 0.750", "technical_summary": "解决的是连续控制 RL 策略遇到动作延迟时性能骤降的问题：用 MuJoCo 五个运动基准，带延迟训练的 vanilla PPO 在 3–5 步分布外延迟下丢失 91% 回报，循环网络和动作缓冲基线要么对更长延迟泛化差、要么牺牲标称回报。方法上把 Smith 预测器做成神经网络开环前向预测，先用同权重重训、再与学习式 innovation filtering（创新滤波）做匹配正则化消融对比，覆盖 PPO、TD3 和零样本跨模拟器迁移。结果：4 步延迟 + σ=0.05 高斯观测噪声下，匹配正则化开环预测的 PPO 归一化四分位均值回报 0.750，轻正则开环仅 0.380；沿预测残差正则化策略动作能在 +25% 重力和延迟抖动下继续保持性能，但标称回报有代价。学习式滤波收益窄得多：σ=0.10 时在同一残差耦合检查点上仅把 IQM 从 0.719 提到 0.724（单侧配对 Wilcoxon p=0.040）。理论上给出动作偏差的方向性误差增益上界，并报告基于 rollout 的误差增益代理指标与环境内回报呈负相关。", "key_points": ["vanilla PPO 在 3–5 步分布外延迟下丢 91% 回报；匹配正则化开环 Smith 预测在 4 步延迟、σ=0.05 噪声下 IQM 0.750，轻正则仅 0.380。", "只需一个神经网络前向预测器 + 沿预测残差的动作正则可接入现有 PPO/TD3 训练循环，无额外环境交互需求，且报告了零样本跨模拟器迁移结果，复现门槛中等。", "全部实验在 MuJoCo 运动任务上，无金融数据、无真实执行延迟与交易成本验证；学到的滤波增益仅 0.004 且仅单侧检验显著（p=0.040），高斯观测噪声假设对厚尾市场噪声偏乐观。"], "quant_relevance": "执行 / 交易成本 + 研究工具 / 工作流提效", "possible_use_case": "在 RL 下单智能体（如拆单/最优执行）上加一个 Smith 预测子模块补偿 2–5 步延迟，并用预测残差项正则化动作输出；上线前在带延迟抖动和滑点放大 25% 的模拟器里做压力测试，对比开环预测与 learned filtering 的收益差异再决定是否上滤波。", "limitations": "MuJoCo 连续控制任务，无任何金融数据或真实交易所延迟实测，迁移到金融需自行验证；噪声模型是 i.i.d. 高斯，真实行情噪声厚尾且非平稳；learned filtering 的改进幅度仅 0.719→0.724 且用单侧检验，实质收益存疑；残差正则化明确存在标称回报折衷，无延迟时可能反而变差；摘要未提及代码开源，复现需自建延迟注入与匹配正则化消融流程。", "read_priority": "中", "key_figures_md": "- **主结果图（延迟悬崖曲线，原文 'Delay cliff'）**：延迟步数 0–5 下 PPO 归一化回报衰减曲线，3–5 步分布外延迟处累计掉 91%\n- **消融图（匹配正则化开环 vs 轻正则开环）**：σ=0.05 观测噪声、4 步延迟下 IQM 回报 0.750 vs 0.380 对比\n- **鲁棒性表（+25% 重力、延迟抖动）**：残差耦合正则化在重力增加 25% 和延迟抖动条件下的回报与标称回报折衷\n- **噪声扫描图（σ=0.10）**：学习式 innovation filtering 在同一检查点上把 IQM 从 0.719 提到 0.724，单侧配对 Wilcoxon p=0.040\n- **理论/代理指标图**：方向性误差增益上界，以及 rollout 误差增益代理与回报的组内负相关\n- [原文图表（HTML版）](https://arxiv.org/html/2612.25689)", "relevance_score": 5.4, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 6.633, "display_title": "强化学习研究论文", "tldr": "用匹配正则化的开环 Smith 预测器补偿 4 步动作延迟，把 PPO 归一化回报从 0.380 提升到 0.750", "core_value": "对你的量化工作帮助：把它拆成一个金融机器学习复现任务，先验证强化学习是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["vanilla PPO 在 3–5 步分布外延迟下丢 91% 回报；匹配正则化开环 Smith 预测在 4 步延迟、σ=0.05 噪声下 IQM 0.750，轻正则仅 0.380。", "只需一个神经网络前向预测器 + 沿预测残差的动作正则可接入现有 PPO/TD3 训练循环，无额外环境交互需求，且报告了零样本跨模拟器迁移结果，复现门槛中等。", "全部实验在 MuJoCo 运动任务上，无金融数据、无真实执行延迟与交易成本验证；学到的滤波增益仅 0.004 且仅单侧检验显著（p=0.040），高斯观测噪声假设对厚尾市场噪声偏乐观。"], "reference_url": "http://arxiv.org/abs/2612.25689v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "金融机器学习", "priority_label": "中", "source_type_label": "论文"}, {"id": "ecfa84c193886054a72c6451f24fcb0b4f9928ff72a074492aca976059802467", "source": "arXiv", "source_type": "paper", "title": "NIFTSy: Combining Private Tabular Synthesis with Context-Aware Language Model-Generated Tex", "url": "http://arxiv.org/abs/2612.27110v1", "authors": ["Gabriel D{í}az Ramos", "Debshila Basu Mallick", "Lorenzo Luzi", "Richard G. Baraniuk"], "published_at": "2026-12-16", "collected_at": "2026-12-18T01:57:41Z", "raw_text": "Synthesizing tabular data sets with structured columns (numerical and categorical) alongside free-text columns (unconstrained-length text) presents challenges in fidelity, privacy, and computational and monetary cost. Privacy risks often restrict sharing or analysis of such data. Existing large language model (LLM)-based approaches do not resolve these risks, exposing sensitive records during training or inference, and are themselves suboptimal for structured-data generation. We introduce Neighborhood-Informed Free-text Tabular Synthesis (NIFTSy), a privacy-aware, training-free, modular framework that separates structured synthesis from free-text generation. A differentially private non-parametric Gaussian copula generates structured columns independently, while an LLM module synthesizes free text using retrieved examples that serve as few-shot context, shaping length, vocabulary, style, and content without fine-tuning on each data set or accessing sensitive records. NIFTSy supports the generation of diverse free-text column types with the use of local or hosted LLMs. Across nine data sets, NIFTSy generally achieves higher structured fidelity than the evaluated fine-tuned LLM baseline. Retrieved examples outperform random and no examples in distribution and consistency with the structured attributes. Our evaluation reveals trade-offs across metrics and substantial variation among LLM judges, highlighting the need for complementary measures and multiple judges to assess synthetic-data quality.", "abstract": "Synthesizing tabular data sets with structured columns (numerical and categorical) alongside free-text columns (unconstrained-length text) presents challenges in fidelity, privacy, and computational and monetary cost. Privacy risks often restrict sharing or analysis of such data. Existing large language model (LLM)-based approaches do not resolve these risks, exposing sensitive records during training or inference, and are themselves suboptimal for structured-data generation. We introduce Neighborhood-Informed Free-text Tabular Synthesis (NIFTSy), a privacy-aware, training-free, modular framework that separates structured synthesis from free-text generation. A differentially private non-parametric Gaussian copula generates structured columns independently, while an LLM module synthesizes free text using retrieved examples that serve as few-shot context, shaping length, vocabulary, style, and content without fine-tuning on each data set or accessing sensitive records. NIFTSy supports the generation of diverse free-text column types with the use of local or hosted LLMs. Across nine data sets, NIFTSy generally achieves higher structured fidelity than the evaluated fine-tuned LLM baseline. Retrieved examples outperform random and no examples in distribution and consistency with the structured attributes. Our evaluation reveals trade-offs across metrics and substantial variation among LLM judges, highlighting the need for complementary measures and multiple judges to assess synthetic-data quality.", "content_hash": "9ad7d4364214d90d71d243b910c6e902bde0f443a2b2826e0d1de9a599fa8245", "category": "LLM / Agents for Quant", "tags": ["large language model", "llm"], "language": "en", "metadata": {"arxiv_categories": ["cs.LG", "cs.CL"]}, "one_line_summary": "NIFTSy 用 DP 高斯 copula 生成数值/类别列、LLM 检索示例生成自由文本列，在 9 个数据集上结构保真度普遍高于微调 LLM 基线", "technical_summary": "解决的是「数值/类别列 + 非定长文本列」混合表格数据在保真度、隐私、成本三者之间的冲突，现有 LLM 直接合成方案会把敏感记录暴露在训练或推理阶段，且在结构化列上本身表现不佳。NIFTSy 把任务拆成两段：结构化列交给带差分隐私的非参数高斯 copula 独立生成，自由文本列交给 LLM，但 LLM 不做微调，只用检索到的相似样本作为 few-shot 上下文来控制文本的长度、词表、风格和内容；本地模型或托管 API 都可接入。在 9 个数据集上，NIFTSy 的结构化保真度整体高于被评测的微调 LLM 基线，检索上下文相比随机上下文和无上下文，在分布与「文本-结构化属性一致性」上均有改善。评测层面同时发现各指标之间存在权衡，不同 LLM judge 打分差异很大，单指标评价不可靠。", "key_points": ["9 个数据集上结构化列保真度普遍高于微调 LLM 基线；检索式 few-shot 上下文在文本分布与属性一致性上优于随机示例和无示例两种条件。", "无需微调、结构化与文本两阶段解耦，本地或托管 LLM 均可接入，DP 高斯 copula 提供隐私保证，工程复现难度中等（判定器噪声则是主要不确定性）。", "评测只报相对优劣、未给出具体数值指标与缺失隐私预算 ε，也缺少下游模型效用（如预测精度/AUC）验证；LLM judge 间方差大，结论稳定性待复核。"], "quant_relevance": "数据工程 + 研究工具/工作流提效：为带有自由文本字段（交易备注、客户标签、分析师批注）的内部数据提供可共享的合成版本，绕开隐私出域限制。", "possible_use_case": "把内部带备注字段（交易备注/订单附言/客户标签）的成交明细表作为 u，先用 DP 高斯 copula 生成数值与类别列（金额、方向、行业、账户分级），再用本地 LLM 检索相似真实样本作为上下文生成合成备注文本，产出一份可跨团队、可上云的合成数据集，先用在因子研究原型和回测框架的压力测试上。", "limitations": "只给出「普遍优于基线」的定性结论，未报告结构化保真度绝对值、隐私预算 ε、生成成本；缺少下游模型效用指标（合成数据训出的模型在真实数据上是否掉点未知）；LLM judge 打分方差大且可能引入模型偏好偏差；合成文本可能误导对因子符号、极端事件或交易场景的判断；未做金融专项数据验证，应用到交易级敏感数据前需要独立审计。", "read_priority": "中", "key_figures_md": "- **原文评测章节图表（见 HTML 版：https://arxiv.org/html/2612.27110）**：9 个数据集上 NIFTSy 与微调 LLM 基线的结构化列保真度对比，NIFTSy 整体占优\n- **原文评测章节图表（见 HTML 版：https://arxiv.org/html/2612.27110）**：检索示例 / 随机示例 / 无示例三种上下文条件下的文本分布与属性一致性对比，检索示例最好\n- **原文评测章节图表（见 HTML 版：https://arxiv.org/html/2612.27110）**：多个 LLM judge 对各质量指标打分的一致性对比，judge 间差异显著\n- [原文图表（HTML版）](https://arxiv.org/html/2612.27110)", "relevance_score": 5.4, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 6.633, "display_title": "大模型、货币条件研究论文", "tldr": "NIFTSy 用 DP 高斯 copula 生成数值/类别列、LLM 检索示例生成自由文本列，在 9 个数据集上结构保真度普遍高于微调 LLM 基线", "core_value": "对你的量化工作帮助：把它拆成一个量化大模型 / 智能体复现任务，先验证大模型、货币条件是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["9 个数据集上结构化列保真度普遍高于微调 LLM 基线；检索式 few-shot 上下文在文本分布与属性一致性上优于随机示例和无示例两种条件。", "无需微调、结构化与文本两阶段解耦，本地或托管 LLM 均可接入，DP 高斯 copula 提供隐私保证，工程复现难度中等（判定器噪声则是主要不确定性）。", "评测只报相对优劣、未给出具体数值指标与缺失隐私预算 ε，也缺少下游模型效用（如预测精度/AUC）验证；LLM judge 间方差大，结论稳定性待复核。"], "reference_url": "http://arxiv.org/abs/2612.27110v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "量化大模型 / 智能体", "priority_label": "中", "source_type_label": "论文"}, {"id": "e4f616016eaaeb9497b5bbbcbbeb0a4ce5cd372c12fde146df4ea4329901b9cb", "source": "arXiv", "source_type": "paper", "title": "Privacy-Preserving Multi-Agent Reinforcement Learning for Fair Peer-to-Peer Energy Trading in Community Microgrids", "url": "http://arxiv.org/abs/2612.25925v1", "authors": ["Moslem Uddin", "Huadong Mo", "Daoyi Dong"], "published_at": "2026-12-16", "collected_at": "2026-12-18T01:57:23Z", "raw_text": "The objective of this study is to train peer-to-peer (P2P) trading agents for a community microgrid with a formal privacy guarantee for household data and a fairness term in the reward. The proposed method, DPF-MAPPO, pretrains a shared multi-agent policy on public household data. It then fine-tunes the policy on the participants' data with clipped, noised and securely aggregated updates, a Kolm--Pollak fairness reward and a KL anchor to the pretrained policy. A Rényi accountant gives an $(\\varepsilon,δ)$ guarantee for each household-day, and a proof shows that a reward based on Jain's index pays above-average savers to save less. Tests used Ausgrid household data, 2026--27 New South Wales tariffs and two IEEE European low-voltage feeders. For 20 participants over a test year, DPF-MAPPO at $\\varepsilon=4$ cut bills by $16.1\\pm1.0\\%$, against $12.4\\%$ for multi-agent proximal policy optimisation and $14.8\\%$ for its independent variant ($p\\le0.02$). No household paid more than without trading. Utility was unchanged for $\\varepsilon$ from 1 to 8, and a membership-inference attack stayed at chance level. Savings rose to $20.5\\%$ at 100 participants without voltage violations. Public pretraining carried most of the benefit, and private fine-tuning kept it at no measurable cost.", "abstract": "The objective of this study is to train peer-to-peer (P2P) trading agents for a community microgrid with a formal privacy guarantee for household data and a fairness term in the reward. The proposed method, DPF-MAPPO, pretrains a shared multi-agent policy on public household data. It then fine-tunes the policy on the participants' data with clipped, noised and securely aggregated updates, a Kolm--Pollak fairness reward and a KL anchor to the pretrained policy. A Rényi accountant gives an $(\\varepsilon,δ)$ guarantee for each household-day, and a proof shows that a reward based on Jain's index pays above-average savers to save less. Tests used Ausgrid household data, 2026--27 New South Wales tariffs and two IEEE European low-voltage feeders. For 20 participants over a test year, DPF-MAPPO at $\\varepsilon=4$ cut bills by $16.1\\pm1.0\\%$, against $12.4\\%$ for multi-agent proximal policy optimisation and $14.8\\%$ for its independent variant ($p\\le0.02$). No household paid more than without trading. Utility was unchanged for $\\varepsilon$ from 1 to 8, and a membership-inference attack stayed at chance level. Savings rose to $20.5\\%$ at 100 participants without voltage violations. Public pretraining carried most of the benefit, and private fine-tuning kept it at no measurable cost.", "content_hash": "3cd3b6ece37a352692f04bde52163510d20a0da4e6f4d39dca298223d01f3128", "category": "Machine Learning for Finance", "tags": ["agent", "reinforcement learning"], "language": "en", "metadata": {"arxiv_categories": ["eess.SY"]}, "one_line_summary": "DPF-MAPPO：先公开数据预训练，再加噪安全聚合的差分隐私多智能体 RL 做社区电力 P2P 交易，ε=4 下账单降 16.1%", "technical_summary": "目标是让社区微网内住户做 P2P 电力交易时，既能省钱、又带可证明的隐私保证，且不让高储蓄户反而被激励少存电。方法分两步：先在公开家庭负荷数据上预训练一个共享多智能体策略（MAPPO），再在各参与户的私有数据上用裁剪、加噪、安全聚合的梯度更新微调，奖励中加入 Kolm-Pollak 公平项，并对预训练策略加 KL 锚。用 Rényi accountant 给出按「户-日」粒度的 (ε,δ) 保证，并证明了基于 Jain's index 的奖励会把高于平均的储蓄户错付成「少存电」。在 Ausgrid 家庭数据、2026–27 新南威尔士电价、两条 IEEE 欧洲低压馈线上测试：20 户、测试年、ε=4 时账单降 16.1±1.0%，对比 MAPPO 12.4%、独立变体 14.8%（p≤0.02），没有任何住户付得比不交易更多；ε 从 1 到 8 效用不变，成员推断攻击停留在随机水平；参与者增至 100 户时节省升到 20.5% 且无电压越限。公共预训练贡献了大部分收益，私有微调几乎没有可测代价。", "key_points": ["公开数据预训练+加噪安全聚合微调，ε=4 时 20 户账单降 16.1±1.0%，超 MAPPO 的 12.4%，100 户达 20.5%。", "需家庭级负荷、电价与馈线模型；DP 记账、安全聚合、KL 锚可直接迁移到多机构联合因子训练。", "单数据集、单年电价、纯仿真馈线，无硬件在环；公平性证明只覆盖 Jain's index，能源收益不能外推金融资产。"], "quant_relevance": "研究工具 / 工作流提效（多方联合训练下的 DP 记账 + 安全聚合 + KL 锚定防遗忘），以及带公平约束的奖励设计与多主体权重分配。", "possible_use_case": "先拆出其中的工程组件做小规模验证：用 Rényi accountant 给自家多机构联合训练的 XGBoost/GRU 因子模型做隐私预算记账，用 KL anchor 到公共数据预训练模型来抑制各机构私有数据微调后的漂移；公平奖励设计（Kolm-Pollak vs Jain's index）可移用到多策略资金分配中的容量分配约束。", "limitations": "实验规模仅 20 户与 100 户两档，数据只用了 Ausgrid 一个公开数据集和 2026–27 新南威尔士一套电价，馈线为 IEEE 仿真模型，无真实电网或硬件在环验证；隐私保证是「户-日」粒度的 (ε,δ)，不是住户级全程预算，跨日组合的累计泄露未讨论；论文自己给出的理论反例只针对 Jain's index，而实际使用的 Kolm-Pollak 项缺乏对应的激励相容性证明，是否会让高储蓄户被过度补贴不清楚；收益完全来自账单价差与有限负荷，与金融资产的收益分布、滑点和对手方风险不可类比；摘要未给出运行时间、通信开销和在 ε 更小（如 ε≤1）时的表现。", "read_priority": "中", "key_figures_md": "- **Figure（编号未在摘要中给出，见 HTML 版）**：20 户测试年账单削减对比：DPF-MAPPO (ε=4) 16.1±1.0% vs MAPPO 12.4% vs 独立变体 14.8%，p≤0.02\n- **Figure（编号未在摘要中给出，见 HTML 版）**：隐私-效用曲线：ε 从 1 到 8 时交易效用基本无变化，成员推断攻击维持在 chance level\n- **Figure（编号未在摘要中给出，见 HTML 版）**：规模扩展：参与者从 20 增至 100 时账单节省由 16.1% 升至 20.5%，未出现电压越限\n- [原文图表（HTML版）](https://arxiv.org/html/2612.25925)", "relevance_score": 4.9, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 6.483, "display_title": "强化学习、交易智能体、多智能体、能源交易研究论文", "tldr": "DPF-MAPPO：先公开数据预训练，再加噪安全聚合的差分隐私多智能体 RL 做社区电力 P2P 交易，ε=4 下账单降 16.1%", "core_value": "对你的量化工作帮助：把它拆成一个金融机器学习复现任务，先验证强化学习、交易智能体、多智能体、能源交易是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["公开数据预训练+加噪安全聚合微调，ε=4 时 20 户账单降 16.1±1.0%，超 MAPPO 的 12.4%，100 户达 20.5%。", "需家庭级负荷、电价与馈线模型；DP 记账、安全聚合、KL 锚可直接迁移到多机构联合因子训练。", "单数据集、单年电价、纯仿真馈线，无硬件在环；公平性证明只覆盖 Jain's index，能源收益不能外推金融资产。"], "reference_url": "http://arxiv.org/abs/2612.25925v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "金融机器学习", "priority_label": "中", "source_type_label": "论文"}, {"id": "e2ae4ec3c3cac6742a04ff45150b9f79267c694cb1af584e4b7c6fe072e33d86", "source": "Decrypt", "source_type": "crypto_news", "title": "Brazil’s Mercado Bitcoin Reopens Crypto Withdrawals Six Weeks After Hack", "url": "https://decrypt.co/385319/brazil-mercado-bitcoin-reopens-crypto-withdrawals-six-weeks-after-hack", "authors": [], "published_at": "2026-12-17", "collected_at": "2026-12-18T02:03:50Z", "raw_text": "The Brazilian exchange has cleared Bitcoin, Ethereum, and USDT to leave the platform, with 188 of 220 currencies unrestricted.", "abstract": "The Brazilian exchange has cleared Bitcoin, Ethereum, and USDT to leave the platform, with 188 of 220 currencies unrestricted.", "content_hash": "aec96329800f07007ba91f7dc289231135edfc4566953335d925c66b2356cb8f", "category": "Crypto Quant", "tags": ["bitcoin", "crypto", "ethereum"], "language": "en", "metadata": {"feed_url": "https://decrypt.co/feed"}, "one_line_summary": "巴西最大交易所 Mercado Bitcoin 遭黑客攻击六周后恢复提币，220 种币中 188 种解除提币限制", "technical_summary": "巴西交易所 Mercado Bitcoin 遭黑客攻击后暂停提币约六周，目前重新开放加密资产提取。BTC、ETH、USDT 三种主流资产已完全放开，220 种上线币种中 188 种恢复自由提币，剩余 32 种仍受限。对量化交易者而言，这意味着巴西本地市场的出入金和提币通道部分恢复正常，之前因提币冻结而失真的 BRL 现货溢价、跨所套利路径和交易所间资金调拨成本将逐步回落；但被冻结的这六周里，任何在 Mercado Bitcoin 留有仓位的策略都承担了无法提取的对手方风险。", "key_points": ["黑客攻击导致提币冻结约六周，现已恢复；BTC、ETH、USDT 完全放开，220 种币中 188 种解除限制，仍有 32 种受限", "对在巴西市场做市或做 BRL 溢价的策略，可重新评估跨所套利路径与资金调拨；需先确认目标币种是否在这 188 种白名单内", "尚未公布被盗资产规模、赔付方案，也未说明剩余 32 种币的解锁时间表，提币限额与处理速度未知"], "quant_relevance": "风险建模（交易所对手方风险与提币挤兑）；执行/交易成本（巴西 BRL 溢价与跨所套利通道恢复）", "possible_use_case": "可作为 BTC/ETH 在巴西交易所 BRL 溢价的信号参考：先查看 Mercado Bitcoin 恢复提币后溢价是否快速收窄，再将 188 个可提币资产列入套利白名单；同时把该事件加入交易所对手方风险评分表，用来调整单所仓位上限。", "limitations": "原文仅是一则约 100 词的简讯，未披露被盗金额、客户资产缺口、赔付安排、提币限额和剩余 32 种币的受限原因；六周冻结期间的价格数据可能存在失真，需用链上转账和本地溢价数据交叉验证后，才能用于构建信号。", "read_priority": "高", "key_figures_md": "", "relevance_score": 6.6, "novelty_score": 9.78, "academic_score": 5.657, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.985, "display_title": "加密资产加密市场新闻情报", "tldr": "巴西最大交易所 Mercado Bitcoin 遭黑客攻击六周后恢复提币，220 种币中 188 种解除提币限制", "core_value": "对你的量化工作帮助：围绕加密资产补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["黑客攻击导致提币冻结约六周，现已恢复；BTC、ETH、USDT 完全放开，220 种币中 188 种解除限制，仍有 32 种受限", "对在巴西市场做市或做 BRL 溢价的策略，可重新评估跨所套利路径与资金调拨；需先确认目标币种是否在这 188 种白名单内", "尚未公布被盗资产规模、赔付方案，也未说明剩余 32 种币的解锁时间表，提币限额与处理速度未知"], "reference_url": "https://decrypt.co/385319/brazil-mercado-bitcoin-reopens-crypto-withdrawals-six-weeks-after-hack", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "c24573ff62d0c84ab2cbce6c208be560106dcf71c89241f42431174c499f857f", "source": "Decrypt", "source_type": "crypto_news", "title": "The SEC Just Blessed DeFi Lending—Without Writing a Rule", "url": "https://decrypt.co/385310/sec-just-blessed-defi-lending-without-writing-rule", "authors": [], "published_at": "2026-12-17", "collected_at": "2026-12-18T02:03:50Z", "raw_text": "A Division of Corporation Finance statement says lending non-security crypto into permissionless pools isn't a securities transaction—the newest in a string of SEC staff memos reshaping crypto rules without binding force.", "abstract": "A Division of Corporation Finance statement says lending non-security crypto into permissionless pools isn't a securities transaction—the newest in a string of SEC staff memos reshaping crypto rules without binding force.", "content_hash": "7cb8b47c19afa378a7109825ac5279c562f7813813d76dfc994d4a2a1b7dc70d", "category": "Crypto Quant", "tags": ["crypto", "defi"], "language": "en", "metadata": {"feed_url": "https://decrypt.co/feed"}, "one_line_summary": "SEC 公司融资部员工声明认定非证券加密资产存入无许可借贷池不构成证券交易，DeFi 借贷协议监管风险溢价直接下调", "technical_summary": "解决的是 DeFi 借贷协议长期悬而未决的监管定性问题——把非证券类加密资产存入无许可（permissionless）资金池是否构成证券发行或销售交易。SEC 的公司融资部（Division of Corporation Finance）通过一份员工声明给出了否定答案，这是近期一连串用员工备忘录而非正式立法程序重塑加密监管边界的动作之一。关键定性是：走的是 Division of Corporation Finance 员工声明，不是委员会正式规则，不具约束力。原文未提供任何价格、TVL、成交量或链上数据，属于纯定性报道，可量化信息仅有一条事件本身。", "key_points": ["SEC 公司融资部认定非证券加密资产进入无许可借贷池不属于证券交易，为 Aave/Compound 类协议去除一项监管定性风险，原文未附带任何价格或链上数据。", "借贷协议代币的监管折价可重新定价，可作为事件驱动因子输入：在监管事件日历中标记此类员工声明，观察借贷协议代币相对 BTC 的日内超额收益与池内 TVL 变化。", "声明出自 SEC 员工部门而非委员会，无约束力，可能被后续正式规则、执法行动或法院判决推翻，且原文仅一句话摘要，缺乏可验证的一手证据。"], "quant_relevance": "风险建模：DeFi 借贷协议的监管尾部风险被重新定价；因子 / alpha 信号：可作为事件驱动的监管事件信号输入。", "possible_use_case": "可作为 DeFi 借贷板块（如 AAVE、COMP 等借贷协议代币）的事件驱动信号输入：把此类 SEC 员工声明打时间戳入库，做事件窗口（T-1 到 T+3）相对 BTC/ETH 的超额收益回归与借贷池 TVL 变化的横截面检验，评估该声明是否已被市场提前定价。", "limitations": "原文只有标题加一句重复的导语，没有价格、TVL、链上数据或具体协议名称；SEC 员工声明不具约束力，法律上不可执行，随时可能被正式规则或执法行动覆盖；需以 SEC 官网原文核对声明措辞与适用范围（尤其是有无抵押品、稳定币、集中式托管等例外）；原文缺乏量化证据，摘要基于定性描述。", "read_priority": "高", "key_figures_md": "", "relevance_score": 6.1, "novelty_score": 9.78, "academic_score": 5.776, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.852, "display_title": "加密资产加密市场新闻情报", "tldr": "SEC 公司融资部员工声明认定非证券加密资产存入无许可借贷池不构成证券交易，DeFi 借贷协议监管风险溢价直接下调", "core_value": "对你的量化工作帮助：围绕加密资产补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["SEC 公司融资部认定非证券加密资产进入无许可借贷池不属于证券交易，为 Aave/Compound 类协议去除一项监管定性风险，原文未附带任何价格或链上数据。", "借贷协议代币的监管折价可重新定价，可作为事件驱动因子输入：在监管事件日历中标记此类员工声明，观察借贷协议代币相对 BTC 的日内超额收益与池内 TVL 变化。", "声明出自 SEC 员工部门而非委员会，无约束力，可能被后续正式规则、执法行动或法院判决推翻，且原文仅一句话摘要，缺乏可验证的一手证据。"], "reference_url": "https://decrypt.co/385310/sec-just-blessed-defi-lending-without-writing-rule", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "af19877e97f000aa13d7b285763a4d5bac39295eebb0373d842f3952d60f823d", "source": "CoinTelegraph", "source_type": "crypto_news", "title": "S&P ranks Ethereum lowest risk for DeFi lending, ahead of Solana and Base", "url": "https://cointelegraph.com/news/sp-ranks-ethereum-lowest-risk-defi-lending-solana-base?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "authors": [], "published_at": "2026-12-17", "collected_at": "2026-12-18T02:03:50Z", "raw_text": "S&P Global Ratings assessed four major blockchains, highlighting concerns over network security, reliability and centralization as DeFi faces market pressure.", "abstract": "S&P Global Ratings assessed four major blockchains, highlighting concerns over network security, reliability and centralization as DeFi faces market pressure.", "content_hash": "2e0ae2196b3dc76a635fda807ff008bb28176d0721fd90572b1d6e30767d154b", "category": "Crypto Quant", "tags": ["defi", "ethereum", "risk"], "language": "en", "metadata": {"feed_url": "https://cointelegraph.com/rss"}, "one_line_summary": "标普全球评级给四大公链做 DeFi 借贷风险评级，以太坊风险最低、排在 Solana 和 Base 之前", "technical_summary": "标普全球评级（S&P Global Ratings）对四条主流公链的 DeFi 借贷适用性发布评估，以太坊被评为风险最低，排名高于 Solana 和 Base。评级关注的维度是网络安全、运行可靠性和中心化程度，而非收益率或流动性深度。这一评级发布的背景是 DeFi 借贷板块正承受市场压力。原文未披露参评的第四条链是哪一条，也未给出具体分项分数或评级方法说明。", "key_points": ["标普全球评级评估 4 条公链的 DeFi 借贷风险，以太坊风险最低，排在 Solana、Base 之前，第四条参评链未在原文点名", "DeFi 借贷和链上收益策略的标的筛选可加入链级风险评分作为约束条件；机构资金入场前会参考这类传统评级机构的评级，可能改变抵押品偏好和资金在链之间的分布", "原文只有一段重复的摘要，没有披露评级模型、分项权重、第四条链身份和发布时点，属于对正式新闻的简讯，具体评分需回到 S&P 原始报告核对"], "quant_relevance": "风险建模 + 数据工程：DeFi 借贷协议和链上收益策略的抵押品、链选择需要引入第三方链级风险评分，而不只看 TVL 和收益率。", "possible_use_case": "可作为跨链借贷策略的链选择约束信号：在 Aave、Compound 等多链部署的借贷池做资金分配时，把标普链级风险评级作为一个离散的筛选条件或惩罚项，对评级靠后的链（Solana、Base）设置更低的风险敞口上限或更高抵押率要求；同时把 S&P 评级变动纳入链上事件的监控和提醒项。", "limitations": "这是社区和媒体简讯，正文只有一段重复摘要，缺乏评级方法、具体分数、第四条链身份和发布时间；标普评级本身是定性框架产物，未说明是否量化、是否可回溯，能否作为因子需要验证其与链上实际借贷违约率、清算率的相关性；机构评级存在滞后性和声誉偏差，不能直接替代基于链上数据的风险模型；严格来说，仍需用数据验证后才能用于研究结论。", "read_priority": "高", "key_figures_md": "", "relevance_score": 6.1, "novelty_score": 9.78, "academic_score": 5.697, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.841, "display_title": "风险加密市场新闻情报", "tldr": "标普全球评级给四大公链做 DeFi 借贷风险评级，以太坊风险最低、排在 Solana 和 Base 之前", "core_value": "对你的量化工作帮助：围绕风险补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["标普全球评级评估 4 条公链的 DeFi 借贷风险，以太坊风险最低，排在 Solana、Base 之前，第四条参评链未在原文点名", "DeFi 借贷和链上收益策略的标的筛选可加入链级风险评分作为约束条件；机构资金入场前会参考这类传统评级机构的评级，可能改变抵押品偏好和资金在链之间的分布", "原文只有一段重复的摘要，没有披露评级模型、分项权重、第四条链身份和发布时点，属于对正式新闻的简讯，具体评分需回到 S&P 原始报告核对"], "reference_url": "https://cointelegraph.com/news/sp-ranks-ethereum-lowest-risk-defi-lending-solana-base?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "36bbaf14166b25a26a6e82f196dbcf343a02b2f20dafe1c45142ab782610108b", "source": "The Block", "source_type": "crypto_news", "title": "Ethereum earns top score in S&P Global blockchain risk report, Base ranks last", "url": "https://www.theblock.co/news/ecosystems/2026-12-17-ethereum-earns-top-score-sp-global-blockchain-risk-report-base-ranks-last-455943", "authors": [], "published_at": "2026-12-17", "collected_at": "2026-12-18T02:03:50Z", "raw_text": "S&P Global gave Ethereum its strongest blockchain risk rating, ahead of Solana, Arbitrum and Base.", "abstract": "S&P Global gave Ethereum its strongest blockchain risk rating, ahead of Solana, Arbitrum and Base.", "content_hash": "3cf7c3e947db6da62c6d4c5b2fa0916fa469d93e748df887dbdc37a96a4385a2", "category": "Crypto Quant", "tags": ["blockchain", "ethereum", "risk"], "language": "en", "metadata": {"feed_url": "https://www.theblock.co/rss.xml"}, "one_line_summary": "S&P Global 发布区块链风险评级：以太坊获最高分，Solana、Arbitrum 居中，Base 垫底，为机构链上配置提供第三方风险基准", "technical_summary": "机构在多条公链之间分散资金时，长期缺少可比较的独立风险评级；S&P Global 发布区块链风险报告，对 Ethereum、Solana、Arbitrum、Base 四条链给出风险排序，以太坊评级最高，Base 垫底。新闻原文只有标题和重复的导语，具体评分、评级维度、方法论和报告发布日期均未披露。对量化团队而言，值得关注的是传统评级机构首次把“链风险”标准化，这可能影响机构资金在不同 L2 与 L1 之间的风险预算分配，也可能影响市场做市、借贷协议抵押品和稳定币发行方部署链的选择。", "key_points": ["S&P Global 区块链风险报告：以太坊评级最高，Solana、Arbitrum 次之，Coinbase 的 Base 排名最后。", "可把该评级作为多链敞口和 L2 部署的风险打分输入，下调 Base 相关仓位上限或提高风险折价。", "原文未披露具体分数、评级维度和报告日期；仅依据单一评级机构标准，需先获取完整报告核对。"], "quant_relevance": "风险建模 / 组合构建 —— 为多链资产配置和 L2 敞口提供可外部引用的第三方风险评分输入，影响链上敞口的权重上限和抵押品折价参数。", "possible_use_case": "把该评级作为多链部署风险打分的一个外生因子：在 L1/L2 桥接敞口模型中给 Base 设定更低的仓位上限和更高的风险折价，同时在跨链做市和流动性挖矿的资金分配里作为一级筛选条件；若后续报告定期更新，还可构建“评级变动”事件研究框架，观察评级变化前后链上 TVL 和代币价格反应。", "limitations": "新闻原文只有标题和一句话导语，没有具体评分、评级维度（技术、去中心化、运营）、方法论和发布日期，本条摘要的事实依据非常有限；S&P Global 评级属于机构主观评估，并非市场数据，历史上与传统评级机构的主权评级和企业评级类似，存在滞后与顺周期风险，与真实风险事件（链停机、桥被攻击、脱锚）的相关性需自行用事件数据检验；Base 排名是否受单一维度（如中心化排序器）拖累，在原文中无法确认。", "read_priority": "高", "key_figures_md": "", "relevance_score": 6.1, "novelty_score": 9.78, "academic_score": 5.622, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.829, "display_title": "风险加密市场新闻情报", "tldr": "S&P Global 发布区块链风险评级：以太坊获最高分，Solana、Arbitrum 居中，Base 垫底，为机构链上配置提供第三方风险基准", "core_value": "对你的量化工作帮助：围绕风险补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["S&P Global 区块链风险报告：以太坊评级最高，Solana、Arbitrum 次之，Coinbase 的 Base 排名最后。", "可把该评级作为多链敞口和 L2 部署的风险打分输入，下调 Base 相关仓位上限或提高风险折价。", "原文未披露具体分数、评级维度和报告日期；仅依据单一评级机构标准，需先获取完整报告核对。"], "reference_url": "https://www.theblock.co/news/ecosystems/2026-12-17-ethereum-earns-top-score-sp-global-blockchain-risk-report-base-ranks-last-455943", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "6890a3c663eaf36f351448ccc2e31924a9d54aae88c620d7ac4a74e2ea523c6c", "source": "CoinTelegraph", "source_type": "crypto_news", "title": "Coinbase joins OKX in offering retail perpetual futures in Australia", "url": "https://cointelegraph.com/news/coinbase-joins-okx-in-offering-retail-perpetual-futures-in-australia?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "authors": [], "published_at": "2026-12-18", "collected_at": "2026-12-18T02:03:50Z", "raw_text": "The launch adds to competition among crypto exchanges racing to become “everything exchanges” in Australia and globally.", "abstract": "The launch adds to competition among crypto exchanges racing to become “everything exchanges” in Australia and globally.", "content_hash": "439a4b57654e8e9ea6279646212467837ad59b01ffe9473f8a8e3bcd52dc786e", "category": "Crypto Quant", "tags": ["crypto", "perpetual"], "language": "en", "metadata": {"feed_url": "https://cointelegraph.com/rss"}, "one_line_summary": "Coinbase 跟随 OKX 在澳大利亚上线零售永续合约，交易所围绕「全能交易所」的产品竞争加剧", "technical_summary": "Coinbase 在澳大利亚推出面向零售用户的永续合约，成为继 OKX 之后又一家在澳洲开放该产品的交易所，双方都希望借这类多产品线成为「全能交易所」。对量化交易者而言，影响体现为新增可交易的永续合约交易场所，以及可能出现的资金费率、标记价格与保证金规则差异，进而带来跨交易所基差和资金费率套利机会。但原文只有标题和一句描述，没有给出合约数量、杠杆倍数、挂单/吃单费率、保证金币种、上线时间等关键参数。", "key_points": ["Coinbase 在澳大利亚开放零售永续合约，加入已在当地开展同类业务的 OKX 行列；原文未给出杠杆倍数、费率档位或上线日期等具体数字。", "交易者需要把澳洲通道的 Coinbase、OKX 纳入永续合约交易场所对比表，第一时间抓取合约规格与资金费率接口，为跨场所基差与费率套利做准备。", "原文信息来源只有两句话，属于交易所产品宣传性质的报道；费率竞争是否真会压低交易成本、零售杠杆是否收紧，都需要等实际合约参数与监管细则落地后再验证。"], "quant_relevance": "执行/交易成本：新增零售永续合约交易场所，会直接影响澳洲合规通道的合约流动性分布和手续费竞价；数据工程：需要更新交易场所清单、合约规格与资金费率抓取源。", "possible_use_case": "可作为 BTC/ETH 永续合约多场所基差与资金费率套利策略的交易场所清单更新依据；同时建议当天就把 Coinbase 澳洲的合约规格、手续费接口和资金费率历史抓取脚本加入数据管道，并与 OKX 澳洲的参数一并比对。", "limitations": "原文只有标题和一句导语，没有合约数量、杠杆上限、费率、保证金模式、上线时间或用户规模等任何量化数据，以上分析基于产品发布的定性描述；报道带有交易所宣传色彩，实际费率与流动性需要上线后实测，且澳大利亚针对零售杠杆的监管约束可能改变可获得的产品形态。", "read_priority": "高", "key_figures_md": "", "relevance_score": 5.4, "novelty_score": 10.0, "academic_score": 5.65, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.668, "display_title": "加密资产加密市场新闻情报", "tldr": "Coinbase 跟随 OKX 在澳大利亚上线零售永续合约，交易所围绕「全能交易所」的产品竞争加剧", "core_value": "对你的量化工作帮助：围绕加密资产补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["Coinbase 在澳大利亚开放零售永续合约，加入已在当地开展同类业务的 OKX 行列；原文未给出杠杆倍数、费率档位或上线日期等具体数字。", "交易者需要把澳洲通道的 Coinbase、OKX 纳入永续合约交易场所对比表，第一时间抓取合约规格与资金费率接口，为跨场所基差与费率套利做准备。", "原文信息来源只有两句话，属于交易所产品宣传性质的报道；费率竞争是否真会压低交易成本、零售杠杆是否收紧，都需要等实际合约参数与监管细则落地后再验证。"], "reference_url": "https://cointelegraph.com/news/coinbase-joins-okx-in-offering-retail-perpetual-futures-in-australia?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "高", "source_type_label": "加密市场新闻"}], "source_stats": {"arXiv": 6, "Decrypt": 2, "CoinTelegraph": 2, "The Block": 1}, "category_counts": {"Portfolio Construction": 2, "LLM / Agents for Quant": 2, "Machine Learning for Finance": 2, "Crypto Quant": 5}, "section_counts": {"deep_learning_quant": 1, "ai_quant_tools": 5, "daily_news": 5}, "sections": [{"key": "deep_learning_quant", "label": "深度学习量化未来", "description": "技术主线：深度学习、强化学习、Transformer、图神经网络、表征学习、订单簿预测、金融时间序列大模型等在量化里的应用。"}, {"key": "ai_quant_tools", "label": "AI 量化工具", "description": "工具主线：能提升量化研究效率的 AI 工具、代码仓库、研究自动化、智能体、回测/数据工程工具和可接入团队工作流的基础设施。"}, {"key": "daily_news", "label": "Crypto 市场每日 Top 5", "description": "加密市场新闻主线：来自 CoinDesk、CoinTelegraph、The Block、Decrypt、Blockworks 等主流媒体当日最重要的 Crypto 市场报道。"}], "category_labels": {"Alpha / Factor Research": "阿尔法 / 因子研究", "Statistical Arbitrage": "统计套利", "Portfolio Construction": "组合构建", "Risk Management": "风险管理", "Options / Volatility": "期权 / 波动率", "Market Microstructure": "市场微观结构", "Execution / Transaction Cost": "交易执行 / 交易成本", "Machine Learning for Finance": "金融机器学习", "LLM / Agents for Quant": "量化大模型 / 智能体", "Crypto Quant": "加密资产量化", "Data Engineering": "数据工程", "Backtesting / Research Tools": "回测 / 研究工具", "Industry / Career": "行业 / 职业 / 合规", "Unclassified": "未分类"}, "priority_labels": {"High": "高", "Medium": "中", "Low": "低", "高": "高", "中": "中", "低": "低"}, "source_type_labels": {"paper": "论文", "forum": "论坛", "github": "代码仓库", "blog": "博客", "news": "新闻", "social": "社交媒体", "zhihu": "知乎", "x": "X", "quantml": "QuantML", "crypto_news": "加密市场新闻"}, "report_config": {"max_items_per_category": 5, "max_total_items": 60, "executive_brief_items": 5}}</script>
+  <script>
+    const payload = JSON.parse(document.getElementById('dashboard-data').textContent);
+    const items = payload.items || [];
+    const categoryLabels = payload.category_labels || {};
+    const priorityLabels = payload.priority_labels || {};
+    const sourceTypeLabels = payload.source_type_labels || {};
+    const state = {
+      query: '',
+      section: 'All',
+      category: 'All',
+      sort: 'score',
+      activeId: items[0]?.id || null,
+    };
+
+    const priorityRank = { High: 3, Medium: 2, Low: 1, '高': 3, '中': 2, '低': 1 };
+    const $ = (id) => document.getElementById(id);
+
+    // --- Feedback ---
+    const _feedbackStore = JSON.parse(localStorage.getItem('quant-feedback') || '{}');
+    function getFeedback(id) { return _feedbackStore[id] || 0; }
+    function setFeedback(id, signal) {
+      if (_feedbackStore[id] === signal) { delete _feedbackStore[id]; signal = 0; }
+      else { _feedbackStore[id] = signal; }
+      localStorage.setItem('quant-feedback', JSON.stringify(_feedbackStore));
+      fetch('http://localhost:8080/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, signal }),
+      }).catch(() => {});
+    }
+
+    function init() {
+      $('report-date').textContent = payload.report_date + ' - 主力源：arXiv / 知乎 / QuantML / 大型论坛 - 生成时间 ' + payload.generated_at;
+      $('metric-items').textContent = items.length;
+      $('metric-categories').textContent = new Set(items.map((item) => item.category)).size;
+      $('metric-high').textContent = items.filter((item) => priorityLabel(item.read_priority) === '高').length;
+      $('metric-avg').textContent = averageScore(items).toFixed(1);
+
+      buildSectionControls();
+      buildCategoryControls();
+      buildSourceList();
+      bindControls();
+      render();
+    }
+
+    function bindControls() {
+      $('search').addEventListener('input', (event) => {
+        state.query = event.target.value.trim().toLowerCase();
+        render();
+      });
+      $('category-select').addEventListener('change', (event) => {
+        state.category = event.target.value;
+        render();
+      });
+      $('section-select').addEventListener('change', (event) => {
+        state.section = event.target.value;
+        render();
+      });
+      $('sort-select').addEventListener('change', (event) => {
+        state.sort = event.target.value;
+        render();
+      });
+    }
+
+    function buildCategoryControls() {
+      const counts = countBy(items, 'category');
+      const categories = Object.keys(counts).sort();
+      const select = $('category-select');
+      select.innerHTML = option('All', `全部细分标签 (${items.length})`) +
+        categories.map((category) => option(category, `${categoryLabel(category)} (${counts[category]})`)).join('');
+
+      const list = $('category-list');
+      list.innerHTML = categoryButton('All', items.length) +
+        categories.map((category) => categoryButton(category, counts[category])).join('');
+
+      list.querySelectorAll('button').forEach((button) => {
+        button.addEventListener('click', () => {
+          state.category = button.dataset.category;
+          select.value = state.category;
+          if (state.category === 'All') {
+            state.section = 'All';
+            $('section-select').value = 'All';
+          }
+          render();
+        });
+      });
+    }
+
+    function buildSectionControls() {
+      const counts = payload.section_counts || {};
+      const sections = payload.sections || [];
+      const select = $('section-select');
+      select.innerHTML = option('All', `全部主线 (${items.length})`) +
+        sections
+          .filter((section) => counts[section.key])
+          .map((section) => option(section.key, `${section.label} (${counts[section.key]})`))
+          .join('');
+
+      const list = $('section-list');
+      list.innerHTML = sectionButton('All', '全部', items.length) +
+        sections
+          .filter((section) => counts[section.key])
+          .map((section) => sectionButton(section.key, section.label, counts[section.key]))
+          .join('');
+
+      list.querySelectorAll('button').forEach((button) => {
+        button.addEventListener('click', () => {
+          state.section = button.dataset.section;
+          select.value = state.section;
+          if (state.section === 'All') {
+            state.category = 'All';
+            $('category-select').value = 'All';
+          }
+          render();
+        });
+      });
+    }
+
+    function buildSourceList() {
+      const stats = payload.source_stats || {};
+      const entries = Object.entries(stats)
+        .filter(([source]) => !source.startsWith('fetched:'))
+        .sort((a, b) => b[1] - a[1]);
+      $('source-list').innerHTML = entries.length
+        ? entries.map(([source, count]) => `<li><span>${escapeHtml(source)}</span><b>${count}</b></li>`).join('')
+        : '<li><span>暂无来源统计</span><b>0</b></li>';
+    }
+
+    function render() {
+      let visible = items.filter(matchesFilters);
+      visible = sortItems(visible);
+      if (!visible.some((item) => item.id === state.activeId)) {
+        state.activeId = visible[0]?.id || null;
+      }
+
+      $('feed-title').textContent = feedTitle();
+      $('result-count').textContent = `展示 ${visible.length} 条 - 两条主线每条最多 ${payload.report_config.max_items_per_category} 条`;
+      renderSectionActive();
+      renderCategoryActive();
+      renderItems(visible);
+      renderDetail(visible.find((item) => item.id === state.activeId) || visible[0]);
+    }
+
+    function matchesFilters(item) {
+      const sectionMatch = state.section === 'All' || (item.report_sections || []).includes(state.section);
+      if (!sectionMatch) return false;
+      const categoryMatch = state.category === 'All' || item.category === state.category;
+      if (!categoryMatch) return false;
+      if (!state.query) return true;
+      const haystack = [
+        item.title,
+        item.display_title,
+        item.source,
+        item.source_type,
+        item.category,
+        categoryLabel(item.category),
+        sectionLabel(item.report_sections?.[0]),
+        sourceTypeLabel(item.source_type),
+        priorityLabel(item.read_priority),
+        item.one_line_summary,
+        item.technical_summary,
+        item.quant_relevance,
+        item.possible_use_case,
+        item.tldr,
+        item.core_value,
+        ...(item.key_points_list || []),
+        item.reference_url,
+      ].join(' ').toLowerCase();
+      return haystack.includes(state.query);
+    }
+
+    function sortItems(list) {
+      return [...list].sort((a, b) => {
+        if (state.sort === 'priority') {
+          return (priorityRank[b.read_priority] || 0) - (priorityRank[a.read_priority] || 0)
+            || b.final_score - a.final_score;
+        }
+        if (state.sort === 'source') {
+          return a.source.localeCompare(b.source) || b.final_score - a.final_score;
+        }
+        return b.final_score - a.final_score;
+      });
+    }
+
+    function renderCategoryActive() {
+      document.querySelectorAll('.category-button').forEach((button) => {
+        button.classList.toggle('active', button.dataset.category === state.category);
+      });
+    }
+
+    function renderSectionActive() {
+      document.querySelectorAll('.section-button').forEach((button) => {
+        button.classList.toggle('active', button.dataset.section === state.section);
+      });
+    }
+
+    function itemCard(item) {
+      const sec = item.report_sections?.[0] || 'other';
+      const sig = getFeedback(item.id);
+      return `
+        <article class="item ${item.id === state.activeId ? 'active' : ''}"
+                 data-id="${escapeAttr(item.id)}"
+                 data-section="${escapeAttr(sec)}">
+          <div class="item-top">
+            <h3>${escapeHtml(item.display_title || item.title)}</h3>
+            <div class="score">${Number(item.final_score).toFixed(1)}</div>
+          </div>
+          <div class="meta">
+            <span class="tag">${escapeHtml(categoryLabel(item.category))}</span>
+            <span class="tag">${escapeHtml(item.source)}</span>
+            <span class="tag">${escapeHtml(priorityLabel(item.read_priority))}</span>
+          </div>
+          ${readerFormat(item, true)}
+          <div class="feedback-row">
+            <button class="feedback-btn ${sig === 1 ? 'active-up' : ''}" data-feedback="1" title="有用">👍</button>
+            <button class="feedback-btn ${sig === -1 ? 'active-down' : ''}" data-feedback="-1" title="跳过">👎</button>
+            <span class="feedback-hint">${sig === 1 ? '已标记有用' : sig === -1 ? '已标记跳过' : ''}</span>
+          </div>
+        </article>
+      `;
+    }
+
+    function sectionGroupHeader(section, count) {
+      return `
+        <div class="section-group-header" data-section="${escapeAttr(section.key)}">
+          <span class="section-group-title">${escapeHtml(section.label)}</span>
+          <span class="section-group-count">${count} 条</span>
+        </div>
+      `;
+    }
+
+    function renderItems(visible) {
+      const container = $('items');
+      if (!visible.length) {
+        container.innerHTML = '<div class="empty">当前筛选条件下没有匹配内容。</div>';
+        return;
+      }
+
+      let html = '';
+      if (state.section === 'All') {
+        // Group by section in defined order, with a header for each group
+        const grouped = {};
+        for (const item of visible) {
+          const sec = item.report_sections?.[0] || 'other';
+          if (!grouped[sec]) grouped[sec] = [];
+          grouped[sec].push(item);
+        }
+        for (const section of (payload.sections || [])) {
+          const group = grouped[section.key];
+          if (!group || !group.length) continue;
+          html += sectionGroupHeader(section, group.length);
+          html += group.map((item) => itemCard(item)).join('');
+        }
+        // Append any items that fell into 'other' (shouldn't normally happen)
+        if (grouped['other']?.length) {
+          html += grouped['other'].map((item) => itemCard(item)).join('');
+        }
+      } else {
+        html = visible.map((item) => itemCard(item)).join('');
+      }
+
+      container.innerHTML = html;
+      container.querySelectorAll('.item').forEach((node) => {
+        node.addEventListener('click', () => {
+          state.activeId = node.dataset.id;
+          render();
+        });
+      });
+      container.querySelectorAll('.feedback-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const itemNode = btn.closest('.item');
+          setFeedback(itemNode.dataset.id, parseInt(btn.dataset.feedback, 10));
+          render();
+        });
+      });
+    }
+
+    function renderDetail(item) {
+      const detail = $('detail');
+      if (!item) {
+        detail.innerHTML = '<div class="empty">选择一条内容查看详情。</div>';
+        return;
+      }
+
+      detail.innerHTML = `
+        <h2>${escapeHtml(item.display_title || item.title)}</h2>
+        <div class="meta">
+          <span class="tag">${escapeHtml(categoryLabel(item.category))}</span>
+          <span class="tag">${escapeHtml(sourceTypeLabel(item.source_type))}</span>
+          <span class="tag">${escapeHtml(priorityLabel(item.read_priority))}</span>
+        </div>
+
+        ${readerFormat(item, false)}
+
+        <div class="detail-block">
+          <h3>评分拆解</h3>
+          <div class="breakdown">
+            ${bar('相关性', item.relevance_score)}
+            ${bar('新颖度', item.novelty_score)}
+            ${bar('学术性', item.academic_score)}
+            ${bar('讨论度', item.discussion_score)}
+            ${bar('可行动性', item.actionable_score)}
+          </div>
+        </div>
+
+      `;
+    }
+
+    function readerFormat(item, compact) {
+      const points = itemKeyPoints(item);
+      return `
+        <div class="reader-format ${compact ? 'compact' : ''}">
+          <div class="reader-block">
+            <h4>1. 这篇文章的太长不读</h4>
+            <p>${escapeHtml(item.tldr || item.one_line_summary || '')}</p>
+          </div>
+          <div class="reader-block">
+            <h4>2. 核心价值，对我量化的工作能够提供什么样的帮助</h4>
+            <p>${escapeHtml(item.core_value || '')}</p>
+          </div>
+          <div class="reader-block">
+            <h4>3. 关键核心点 / 论文或帖子摘要</h4>
+            <ol>${points.map((point) => `<li>${escapeHtml(point)}</li>`).join('')}</ol>
+          </div>
+          <div class="reader-block">
+            <h4>4. 原文链接</h4>
+            ${referenceHtml(item)}
+          </div>
+        </div>
+      `;
+    }
+
+    function itemKeyPoints(item) {
+      const points = Array.isArray(item.key_points_list)
+        ? item.key_points_list
+        : (Array.isArray(item.key_points) ? item.key_points : []);
+      const clean = points.filter(Boolean).slice(0, 3);
+      return clean.length ? clean : ['需要打开原文进一步确认方法、数据和适用边界。'];
+    }
+
+    function referenceHtml(item) {
+      const url = item.reference_url || '';
+      if (!url) return '<p>暂无可打开链接</p>';
+      return `
+        <a class="reader-reference" href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer">打开原文</a>
+        <small class="reference-url">${escapeHtml(url)}</small>
+      `;
+    }
+
+    function bar(label, value) {
+      const score = Number(value || 0);
+      const width = Math.max(0, Math.min(100, score * 10));
+      return `
+        <div class="bar">
+          <span>${label}</span>
+          <div class="bar-track"><div class="bar-fill" style="width: ${width}%"></div></div>
+          <b>${score.toFixed(1)}</b>
+        </div>
+      `;
+    }
+
+    function countBy(list, key) {
+      return list.reduce((acc, item) => {
+        acc[item[key]] = (acc[item[key]] || 0) + 1;
+        return acc;
+      }, {});
+    }
+
+    function averageScore(list) {
+      if (!list.length) return 0;
+      return list.reduce((sum, item) => sum + Number(item.final_score || 0), 0) / list.length;
+    }
+
+    function option(value, label) {
+      return `<option value="${escapeAttr(value)}">${escapeHtml(label)}</option>`;
+    }
+
+    function sectionButton(section, label, count) {
+      return `
+        <button class="category-button section-button" type="button" data-section="${escapeAttr(section)}">
+          <span>${escapeHtml(label)}</span>
+          <span class="count">${count}</span>
+        </button>
+      `;
+    }
+
+    function categoryButton(category, count) {
+      return `
+        <button class="category-button" type="button" data-category="${escapeAttr(category)}">
+          <span>${escapeHtml(category === 'All' ? '全部' : categoryLabel(category))}</span>
+          <span class="count">${count}</span>
+        </button>
+      `;
+    }
+
+    function categoryLabel(category) {
+      return categoryLabels[category] || category;
+    }
+
+    function sectionLabel(sectionKey) {
+      const section = (payload.sections || []).find((item) => item.key === sectionKey);
+      return section ? section.label : '其他';
+    }
+
+    function feedTitle() {
+      const parts = [];
+      if (state.section !== 'All') parts.push(sectionLabel(state.section));
+      if (state.category !== 'All') parts.push(categoryLabel(state.category));
+      return parts.length ? parts.join(' / ') : '今日情报';
+    }
+
+    function priorityLabel(priority) {
+      return priorityLabels[priority] || priority;
+    }
+
+    function sourceTypeLabel(sourceType) {
+      return sourceTypeLabels[sourceType] || sourceType;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function escapeAttr(value) {
+      return escapeHtml(value).replaceAll('`', '&#096;');
+    }
+
+    init();
+  </script>
+</body>
+</html>
