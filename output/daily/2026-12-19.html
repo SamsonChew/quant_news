@@ -1,0 +1,1086 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>samson 量化情报台 - 2026-12-19</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --panel: #ffffff;
+      --ink: #202124;
+      --muted: #5f6368;
+      --line: #dadce0;
+      --blue: #1a73e8;
+      --red: #ea4335;
+      --yellow: #fbbc04;
+      --green: #34a853;
+      --blue-soft: #e8f0fe;
+      --green-soft: #e6f4ea;
+      --yellow-soft: #fef7e0;
+      --red-soft: #fce8e6;
+      --shadow: 0 1px 2px rgba(60, 64, 67, 0.16), 0 8px 24px rgba(60, 64, 67, 0.10);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at top left, rgba(66, 133, 244, 0.07), transparent 30%),
+        radial-gradient(circle at top right, rgba(251, 188, 4, 0.08), transparent 26%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Google Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) minmax(280px, 620px);
+      gap: 24px;
+      align-items: center;
+      padding: 16px 32px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(18px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand h1 {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand h1::before {
+      content: "";
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background:
+        conic-gradient(from 0deg, var(--blue) 0 25%, var(--red) 0 50%, var(--yellow) 0 75%, var(--green) 0 100%);
+      box-shadow: inset 0 0 0 7px #fff;
+    }
+
+    .date-pill {
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 170px 170px 150px;
+      gap: 10px;
+    }
+
+    .control {
+      height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel);
+      color: var(--ink);
+      padding: 0 12px;
+      outline: none;
+    }
+
+    .control:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.14);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 260px minmax(420px, 1fr) 420px;
+      gap: 22px;
+      padding: 24px 32px 36px;
+    }
+
+    .rail,
+    .detail {
+      position: sticky;
+      top: 86px;
+      height: calc(100vh - 112px);
+      overflow: auto;
+    }
+
+    .rail,
+    .detail,
+    .feed {
+      min-width: 0;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      padding: 12px;
+      box-shadow: 0 1px 2px rgba(60, 64, 67, 0.08);
+    }
+
+    .metric:nth-child(1) { border-top: 3px solid var(--blue); }
+    .metric:nth-child(2) { border-top: 3px solid var(--red); }
+    .metric:nth-child(3) { border-top: 3px solid var(--yellow); }
+    .metric:nth-child(4) { border-top: 3px solid var(--green); }
+
+    .metric b {
+      display: block;
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .metric span {
+      display: block;
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .section-label {
+      margin: 18px 0 8px;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .category-list {
+      display: grid;
+      gap: 7px;
+    }
+
+    .category-button {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      width: 100%;
+      min-height: 38px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ink);
+      padding: 8px 10px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .category-button:hover,
+    .category-button.active {
+      border-color: transparent;
+      background: var(--blue-soft);
+      color: #174ea6;
+    }
+
+    .count {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .source-list {
+      display: grid;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .source-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .feed-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .feed-header h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .result-count {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .items {
+      display: grid;
+      gap: 10px;
+    }
+
+    .section-group-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 2px 4px;
+      margin-top: 10px;
+      border-bottom: 2px solid var(--line);
+    }
+
+    .section-group-header:first-child {
+      margin-top: 0;
+    }
+
+    .section-group-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .section-group-header[data-section="deep_learning_quant"] .section-group-title { color: var(--blue); }
+    .section-group-header[data-section="ai_quant_tools"] .section-group-title { color: var(--green); }
+    .section-group-header[data-section="daily_news"] .section-group-title { color: var(--yellow); }
+
+    .section-group-count {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .item {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: 0 1px 2px rgba(60, 64, 67, 0.10);
+      padding: 18px;
+      cursor: pointer;
+      transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+    }
+
+    .item::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--blue), var(--red), var(--yellow), var(--green));
+    }
+
+    .item[data-section="deep_learning_quant"]::before { background: var(--blue); }
+    .item[data-section="ai_quant_tools"]::before { background: var(--green); }
+    .item[data-section="daily_news"]::before { background: var(--yellow); }
+
+    .item:hover,
+    .item.active {
+      border-color: #c6dafc;
+      box-shadow: var(--shadow);
+      transform: translateY(-2px);
+    }
+
+    .item-top {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .item h3 {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.28;
+    }
+
+    .score {
+      min-width: 54px;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: #174ea6;
+      padding: 6px 8px;
+      text-align: center;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .tag {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: #f1f3f4;
+      padding: 3px 8px;
+    }
+
+    .tag:nth-child(1) { background: var(--blue-soft); color: #174ea6; }
+    .tag:nth-child(2) { background: var(--green-soft); color: #137333; }
+    .tag:nth-child(3) { background: var(--yellow-soft); color: #8a5a00; }
+    .tag:nth-child(4) { background: var(--red-soft); color: #b3261e; }
+
+    .summary {
+      margin: 0;
+      color: #30342d;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .reference-link {
+      display: inline-flex;
+      width: fit-content;
+      border-top: 1px solid var(--line);
+      color: var(--blue);
+      padding-top: 9px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .reader-format {
+      display: grid;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .reader-format.compact {
+      gap: 8px;
+    }
+
+    .reader-block {
+      border-top: 1px solid var(--line);
+      padding-top: 9px;
+    }
+
+    .reader-block:first-child {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .reader-block h4 {
+      margin: 0 0 5px;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .reader-block p,
+    .reader-block li {
+      margin: 0;
+      color: #30342d;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .reader-block ol {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .reader-reference {
+      color: var(--blue);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+    }
+
+    .reference-url {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    .detail {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      padding: 18px;
+    }
+
+    .detail h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      line-height: 1.2;
+    }
+
+    .detail-block {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+
+    .detail-block h3 {
+      margin: 0 0 8px;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.02em;
+    }
+
+    .detail-block p,
+    .detail-block li {
+      color: #30342d;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .detail-block ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .breakdown {
+      display: grid;
+      gap: 8px;
+    }
+
+    .bar {
+      display: grid;
+      grid-template-columns: 118px 1fr 40px;
+      gap: 8px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .bar-track {
+      height: 7px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #e7eadf;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--blue), var(--green), var(--yellow), var(--red));
+    }
+
+    .open-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 38px;
+      margin-top: 16px;
+      border: 1px solid var(--blue);
+      border-radius: var(--radius);
+      color: var(--blue);
+      text-decoration: none;
+      padding: 0 12px;
+      font-weight: 700;
+    }
+
+    .feedback-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+
+    .feedback-btn {
+      background: #f1f3f4;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 120ms, border-color 120ms;
+    }
+
+    .feedback-btn:hover { background: var(--blue-soft); }
+    .feedback-btn.active-up { background: var(--green-soft); border-color: var(--green); }
+    .feedback-btn.active-down { background: var(--red-soft); border-color: var(--red); }
+
+    .feedback-hint {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .empty {
+      border: 1px dashed var(--line);
+      border-radius: var(--radius);
+      padding: 28px;
+      color: var(--muted);
+      background: var(--panel);
+    }
+
+    @media (max-width: 1180px) {
+      .layout {
+        grid-template-columns: 220px 1fr;
+      }
+
+      .detail {
+        position: static;
+        grid-column: 1 / -1;
+        height: auto;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .topbar {
+        grid-template-columns: 1fr;
+        padding: 14px;
+      }
+
+      .brand {
+        display: grid;
+        gap: 4px;
+      }
+
+      .brand h1 {
+        white-space: normal;
+        font-size: 21px;
+      }
+
+      .controls {
+        grid-template-columns: 1fr;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+        padding: 14px;
+      }
+
+      .rail,
+      .detail {
+        position: static;
+        height: auto;
+      }
+
+      .metric-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>samson 量化情报台</h1>
+        <span class="date-pill" id="report-date"></span>
+      </div>
+      <div class="controls">
+        <input class="control" id="search" type="search" placeholder="搜索标题、摘要、分类..." />
+        <select class="control" id="section-select"></select>
+        <select class="control" id="category-select"></select>
+        <select class="control" id="sort-select">
+          <option value="score">按评分排序</option>
+          <option value="priority">按优先级排序</option>
+          <option value="source">按来源排序</option>
+        </select>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="rail">
+        <div class="metric-grid">
+          <div class="metric"><b id="metric-items">0</b><span>报告条目</span></div>
+          <div class="metric"><b id="metric-categories">0</b><span>分类数量</span></div>
+          <div class="metric"><b id="metric-high">0</b><span>高优先级</span></div>
+          <div class="metric"><b id="metric-avg">0.0</b><span>平均评分</span></div>
+        </div>
+
+        <div class="section-label">两条主线</div>
+        <div class="category-list" id="section-list"></div>
+
+        <div class="section-label">细分标签</div>
+        <div class="category-list" id="category-list"></div>
+
+        <div class="section-label">主力来源</div>
+        <ul class="source-list" id="source-list"></ul>
+      </aside>
+
+      <section class="feed">
+        <div class="feed-header">
+          <h2 id="feed-title">今日情报</h2>
+          <span class="result-count" id="result-count"></span>
+        </div>
+        <div class="items" id="items"></div>
+      </section>
+
+      <aside class="detail" id="detail"></aside>
+    </main>
+  </div>
+
+  <script id="dashboard-data" type="application/json">{"report_date": "2026-12-19", "generated_at": "2026-12-19T02:05:27Z", "items": [{"id": "01d67972aa7e9c64fec7e664ba00cad9375f5747e9a3f4d84ffe14de952e3d59", "source": "arXiv", "source_type": "paper", "title": "Algorithm Selection with Graph Neural Networks for the Resource-Constrained Project Scheduling Problem", "url": "http://arxiv.org/abs/2612.28674v1", "authors": ["Hendrik Weber", "Rainer Kolisch"], "published_at": "2026-12-17", "collected_at": "2026-12-19T01:54:46Z", "raw_text": "We address the Algorithm Selection Problem (ASP) for the Resource-Constrained Project Scheduling Problem (RCPSP). The objective is to learn a model capable of selecting, for each problem instance, the priority rule that minimizes the makespan. Our study investigates the effectiveness of graph neural networks (GNNs) that operate on the precedence graph representation in combination with precomputed instance features. We formulate the ASP as a classification task and additionally consider two cost-sensitive loss functions. We evaluate 36 GNN configurations across three message-passing mechanisms and four portfolio sizes on instances from twelve benchmark sets. Our results demonstrate that instance-specific algorithm selection consistently outperforms the strategy of applying the single best rule across all instances: every GNN configuration achieves a significantly lower mean normalized makespan, closing between 15 and 33% of the gap to the virtual best solver, depending on the portfolio size. However, the studied design choices have only a negligible effect on performance, and the GNNs improve only slightly upon tabular baseline models. Our analysis suggests that the models primarily learn to recognize which benchmark set an instance originates from, rather than exploiting instance-specific structure.", "abstract": "We address the Algorithm Selection Problem (ASP) for the Resource-Constrained Project Scheduling Problem (RCPSP). The objective is to learn a model capable of selecting, for each problem instance, the priority rule that minimizes the makespan. Our study investigates the effectiveness of graph neural networks (GNNs) that operate on the precedence graph representation in combination with precomputed instance features. We formulate the ASP as a classification task and additionally consider two cost-sensitive loss functions. We evaluate 36 GNN configurations across three message-passing mechanisms and four portfolio sizes on instances from twelve benchmark sets. Our results demonstrate that instance-specific algorithm selection consistently outperforms the strategy of applying the single best rule across all instances: every GNN configuration achieves a significantly lower mean normalized makespan, closing between 15 and 33% of the gap to the virtual best solver, depending on the portfolio size. However, the studied design choices have only a negligible effect on performance, and the GNNs improve only slightly upon tabular baseline models. Our analysis suggests that the models primarily learn to recognize which benchmark set an instance originates from, rather than exploiting instance-specific structure.", "content_hash": "d24de5b229db1cf45e9fca40add9dc69e910ee0b41494ed06ce75019c686f820", "category": "Machine Learning for Finance", "tags": ["gnn", "graph neural", "neural", "portfolio"], "language": "en", "metadata": {"arxiv_categories": ["math.OC"]}, "one_line_summary": "GNN 为 RCPSP 逐实例挑选优先级规则，对虚拟最优求解器差距闭合 15–33%，但模型主要在认基准集来源而非实例结构", "technical_summary": "目标是把 Algorithm Selection Problem 形式化为「逐实例选优先级规则以最小化 makespan」的优化问题。方法上把实例表示为前序关系图（precedence graph），用 GNN 做消息传递，再拼接预计算的实例级表格特征，将选择问题写成分类任务，并额外测试两种代价敏感损失函数。实验覆盖 3 种消息传递机制 × 4 种投资组合规模 = 36 个 GNN 配置，在 12 个基准集上评测：所有配置的平均归一化 makespan 都显著低于「全局用单一最佳规则」，相对虚拟最优求解器（VBS）的差距闭合 15–33%（随投资组合规模变化）。但同时发现，3 种消息传递机制、4 种投资组合规模等设计选择对性能影响可忽略，GNN 相对纯表格基线仅略有提升；作者分析认为模型主要是学会了判断实例出自哪个基准集，而不是利用实例自身结构。", "key_points": ["36 个 GNN 配置均优于固定单一最优规则，对虚拟最优求解器差距闭合 15–33%", "输入需前序图 + 预计算实例特征，分类框架简单易复现，但未开源代码，设计选择影响可忽略", "模型主要学到基准集来源身份而非实例结构，属数据集泄漏型过拟合，跨分布泛化存疑"], "quant_relevance": "研究工具 / 工作流提效；组合构建 / 权重优化（元学习式的模型/策略选择逻辑可迁移，但需先排除数据集身份泄漏）", "possible_use_case": "把「多因子库 / 多 alpha 模型里选一个」重写成 ASP：用当期截面特征训练分类器预测每个模型的下期收益，替代固定用单一模型；落地前先做一次「按时间段/股票池划分训练与测试」的对照实验，检查模型是否同样只是在认数据集身份。另一种用法是把预先计算的实例级表格特征 + 图结构双输入这套做法，直接套到现有 GNN 因子模型的输入端。", "limitations": "问题域是项目调度而非金融，没有任何收益、夏普、交易成本等量化指标；12 个基准集（很可能是 PSPLIB 系列的人工 / 规则生成实例）与实盘数据分布差异巨大，15–33% 的差距闭合比例无法外推到真实截面预测。更关键的是作者自承模型主要识别基准集来源，这说明所谓「实例级算法选择增益」很大程度是基准集之间的先验差异（不同生成器对应不同最优规则），去掉这一身份信号后增益可能大幅缩水，原文未量化该效应。此外未开源代码，代价敏感损失的具体权重设定未在摘要中给出；把真实市场数据划分成「多个基准集」时，「认出基准集」等价于「认出市场状态 / 时间段」，这在因子领域恰恰是失效信号，不能当正当信号用。", "read_priority": "中", "key_figures_md": "- **HTML 全文（含原图）**：https://arxiv.org/html/2612.28674 —— 图表原始编号需在此核对\n- **汇总表（36 个 GNN 配置结果）**：3 种消息传递机制 × 4 种投资组合规模共 36 个配置在 12 个基准集上的平均归一化 makespan 对比\n- **性能对比图**：各配置相对单最佳规则与虚拟最优求解器（VBS）的差距闭合比例（15–33%）\n- [原文图表（HTML版）](https://arxiv.org/html/2612.28674)", "relevance_score": 7.3, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 7.203, "display_title": "组合、图神经网络、算法选择研究论文", "tldr": "GNN 为 RCPSP 逐实例挑选优先级规则，对虚拟最优求解器差距闭合 15–33%，但模型主要在认基准集来源而非实例结构", "core_value": "对你的量化工作帮助：把它拆成一个金融机器学习复现任务，先验证组合、图神经网络、算法选择是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["36 个 GNN 配置均优于固定单一最优规则，对虚拟最优求解器差距闭合 15–33%", "输入需前序图 + 预计算实例特征，分类框架简单易复现，但未开源代码，设计选择影响可忽略", "模型主要学到基准集来源身份而非实例结构，属数据集泄漏型过拟合，跨分布泛化存疑"], "reference_url": "http://arxiv.org/abs/2612.28674v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "金融机器学习", "priority_label": "中", "source_type_label": "论文"}, {"id": "d11caf308ea51fbd3ce1e0bb6b4ee3da22282b2af5f2bae220a39884ddfe371d", "source": "arXiv", "source_type": "paper", "title": "When Tone Matters: On the Fairness of LLM-Based Evaluation under Semantic Invariance", "url": "http://arxiv.org/abs/2612.29021v1", "authors": ["Zhuotao Lian", "Weiyu Wang", "Toru Nakanishi", "Teruaki Kitasuka", "Chunhua Su"], "published_at": "2026-12-17", "collected_at": "2026-12-19T01:55:01Z", "raw_text": "Large language models (LLMs) are increasingly deployed as automated evaluators in high-stakes applications such as candidate screening and content ranking, where assessment outcomes are expected to reflect semantic content alone. In this paper, we investigate whether LLM-based evaluators remain consistent when inputs convey identical meaning but differ in stylistic presentation. Using a controlled ranking task in which candidate profiles are expressed in neutral, polite, and assertive tones, we introduce prompt-level control strategies to regulate evaluator behavior and measure ranking stability across models. Our results reveal a consistent pattern: while LLMs reliably identify high-quality candidates, they exhibit substantial instability in global ranking order. Weak prompt-level control improves ranking consistency across all tested models, whereas strong control frequently degrades performance, exposing a fundamental trade-off between structural constraints and reasoning flexibility. We further show that controllability is highly model-dependent, and that certain models fail to satisfy basic ranking constraints under any control condition. These findings underscore both the risks of deploying LLM evaluators in consequential settings and the practical value of lightweight prompt design as a mitigation strategy. Core experimental prompts and scripts are publicly available at https://github.com/lianhirou/LLM-Based-Evaluation-under-Semantic-Invariance.", "abstract": "Large language models (LLMs) are increasingly deployed as automated evaluators in high-stakes applications such as candidate screening and content ranking, where assessment outcomes are expected to reflect semantic content alone. In this paper, we investigate whether LLM-based evaluators remain consistent when inputs convey identical meaning but differ in stylistic presentation. Using a controlled ranking task in which candidate profiles are expressed in neutral, polite, and assertive tones, we introduce prompt-level control strategies to regulate evaluator behavior and measure ranking stability across models. Our results reveal a consistent pattern: while LLMs reliably identify high-quality candidates, they exhibit substantial instability in global ranking order. Weak prompt-level control improves ranking consistency across all tested models, whereas strong control frequently degrades performance, exposing a fundamental trade-off between structural constraints and reasoning flexibility. We further show that controllability is highly model-dependent, and that certain models fail to satisfy basic ranking constraints under any control condition. These findings underscore both the risks of deploying LLM evaluators in consequential settings and the practical value of lightweight prompt design as a mitigation strategy. Core experimental prompts and scripts are publicly available at https://github.com/lianhirou/LLM-Based-Evaluation-under-Semantic-Invariance.", "content_hash": "4d64dd3863ca0c082027c332345675b11fa5c3f1d5d8e019473b60efa24e04cf", "category": "LLM / Agents for Quant", "tags": ["llm", "prompt", "reasoning"], "language": "en", "metadata": {"arxiv_categories": ["cs.AI"]}, "one_line_summary": "LLM 评委在语义不变、只改语气（neutral/polite/assertive）时，全局排序会失稳；弱 prompt 控制能改善所有被测试的模型，强控制反而常常使表现变差", "technical_summary": "问题：把 LLM 当作自动评审员（用于候选筛选、内容排名）时，评审结果是否只反映语义内容，而不会被语气、风格左右。方法：构造受控排序任务，把同一候选画像分别用 neutral、polite、assertive 三种语气表达，再引入 prompt 级控制策略并区分弱、强两档，跨多个模型测量排序稳定性。结论：LLM 能可靠识别高质量候选，但全局排序顺序波动明显；弱 prompt 控制对所有被测试模型都提升了一致性，强控制时常导致效果变差，说明结构化约束与推理灵活性之间存在权衡；可控制程度高度依赖具体模型，部分模型在任何控制条件下都满足不了最基本的排序约束。实验 prompt 与脚本开源在 github.com/lianhirou/LLM-Based-Evaluation-under-Semantic-Invariance。", "key_points": ["原文给出的是定性结论：语义不变、仅语气变化时，头部候选仍能被稳定识别，但全局排序顺序失稳，弱 prompt 控制让所有被测试模型都更一致，强控制则多数退化；全文未披露任何量化指标（无排序相关性、稳定性分数、样本量和模型清单），结论待复核", "可用性：无需训练，只需要一批候选文本，把同一内容改写成 neutral、polite、assertive 三个版本，再加弱约束 prompt，调用多个 LLM 评审；代码和 prompt 已开源在 github.com/lianhirou/LLM-Based-Evaluation-under-Semantic-Invariance，复现门槛低，但需要多模型 API 费用", "局限：任务形态是通用候选人/内容排序，非金融标的，无市场数据、无交易成本、无收益类指标；强控制为何退化只有定性描述、缺少机制量化；样本量与统计显著性未报告，无法判断排序失稳幅度是否大到会实质改变最终评审结果"], "quant_relevance": "研究工具 / 工作流提效（LLM-as-judge 打分链路存在偏差）+ 风险建模（模型评审结果的稳定性）", "possible_use_case": "上线 LLM 打分模块前加一道标定测试：把同一批评测样本改写为 neutral、polite、assertive 三版，统一用弱约束 prompt 运行评审，计算跨语气排序相关性（如 Kendall tau）与 top-k 重合率；低于阈值就改用固定模板化评分词表 + 双盲改写，或退回到只信 LLM 的头部识别结果，不用它的全序排序", "limitations": "这是社区/通用场景论文，未涉及任何金融市场数据，需用数据验证后才能用于量化研究结论；原文只提供摘要级信息，无任何数字（样本量、模型列表、稳定性指标、置信区间均缺失），无法评估效应大小；三种语气由人工构造，真实语料中语气与信息量往往高度相关，真实场景下的排序偏差可能被这一受控实验低估；结果是否适用于长文本、数值化因子描述等金融文本格式未经验证", "read_priority": "低", "key_figures_md": "- **HTML 全文（具体图号需核对）**：含三种语气下的排序稳定性对比、弱/强 prompt 控制的消融结果与跨模型可控性对比，查看原图：https://arxiv.org/html/2612.29021\n- [原文图表（HTML版）](https://arxiv.org/html/2612.29021)", "relevance_score": 6.6, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 6.993, "display_title": "大模型研究论文", "tldr": "LLM 评委在语义不变、只改语气（neutral/polite/assertive）时，全局排序会失稳；弱 prompt 控制能改善所有被测试的模型，强控制反而常常使表现变差", "core_value": "对你的量化工作帮助：把它拆成一个量化大模型 / 智能体复现任务，先验证大模型是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["原文给出的是定性结论：语义不变、仅语气变化时，头部候选仍能被稳定识别，但全局排序顺序失稳，弱 prompt 控制让所有被测试模型都更一致，强控制则多数退化；全文未披露任何量化指标（无排序相关性、稳定性分数、样本量和模型清单），结论待复核", "可用性：无需训练，只需要一批候选文本，把同一内容改写成 neutral、polite、assertive 三个版本，再加弱约束 prompt，调用多个 LLM 评审；代码和 prompt 已开源在 github.com/lianhirou/LLM-Based-Evaluation-under-Semantic-Invariance，复现门槛低，但需要多模型 接口 费用", "局限：任务形态是通用候选人/内容排序，非金融标的，无市场数据、无交易成本、无收益类指标；强控制为何退化只有定性描述、缺少机制量化；样本量与统计显著性未报告，无法判断排序失稳幅度是否大到会实质改变最终评审结果"], "reference_url": "http://arxiv.org/abs/2612.29021v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "量化大模型 / 智能体", "priority_label": "低", "source_type_label": "论文"}, {"id": "b78a75ed96475e0c4b1d9b7437e1086dedc47b7d68208dc1d6efeafc9bbaa2b8", "source": "arXiv", "source_type": "paper", "title": "Calibrating Local Rough Volatility Models: A Lifted Optimal-Transport Formulation Solved by Neural Operators", "url": "http://arxiv.org/abs/2612.28139v1", "authors": ["Liexin Cheng", "Xue Cheng", "Shuaiqiang Liu"], "published_at": "2026-12-17", "collected_at": "2026-12-19T01:54:28Z", "raw_text": "We develop a method for repeatedly calibrating local stochastic volatility models to European option prices using rough Heston as a reference model. A finite-factor Markovian approximation of the rough variance dynamics leads to a semimartingale optimal transport problem with option prices as equality constraints and deviations from the reference characteristics as a cost. We derive the dual Hamilton-Jacobi-Bellman equation and an explicit feedback formula for the optimal spot variance. A physics-informed DeepONet learns the family of dual solutions offline. Differentiating the learned operator with respect to the dual variables gives a pricing map that can be reused as quotes change. We test the method on model-generated quotes for local Heston and three- and five-factor local lifted Heston models. Independent simulations of the recovered models indicate good agreement with target option prices across a range of parameter regimes.", "abstract": "We develop a method for repeatedly calibrating local stochastic volatility models to European option prices using rough Heston as a reference model. A finite-factor Markovian approximation of the rough variance dynamics leads to a semimartingale optimal transport problem with option prices as equality constraints and deviations from the reference characteristics as a cost. We derive the dual Hamilton-Jacobi-Bellman equation and an explicit feedback formula for the optimal spot variance. A physics-informed DeepONet learns the family of dual solutions offline. Differentiating the learned operator with respect to the dual variables gives a pricing map that can be reused as quotes change. We test the method on model-generated quotes for local Heston and three- and five-factor local lifted Heston models. Independent simulations of the recovered models indicate good agreement with target option prices across a range of parameter regimes.", "content_hash": "4e04f45e9f609bc2935041951958e9be592820de9e37142a7e0a8c7b34a0b457", "category": "Options / Volatility", "tags": ["factor", "neural", "option", "pricing", "variance", "volatility"], "language": "en", "metadata": {"arxiv_categories": ["q-fin.CP", "q-fin.PR"]}, "one_line_summary": "物理信息 DeepONet 离线学习半鞅最优传输的对偶 HJB 解，把 rough Heston 局部波动率校准从每次重解 PDE 变成在线微分，在 3/5 因子局部 lifted Heston 合成报价上独立模拟拟合成功", "technical_summary": "要解决的是局部随机波动率模型的重复校准速度问题：行情一变，传统校准就要重解一次非线性偏微分方程或反复迭代优化，做市与风控场景下延迟过高。方法上先用有限因子马尔可夫过程近似 rough Heston 的粗糙方差动态，把校准写成一个半鞅最优传输问题——欧式期权价格作为等式约束，相对参考模型特征（rough Heston 的方差曲线、杠杆函数）的偏离作为成本，由此推出对偶 HJB 方程以及最优 spot variance 的显式反馈公式。再用物理信息 DeepONet 离线学习整族对偶解，在线时对学到的算子关于对偶变量求导即得定价映射，报价更新后无需重新求解即可复用。实验在局部 Heston 以及 3 因子、5 因子局部 lifted Heston 的模型生成报价上进行，独立模拟恢复出的模型后与目标期权价格在多组参数区间内吻合。摘要未报告任何校准误差数值、训练耗时或加速倍数。", "key_points": ["把 rough Heston 有限因子近似下的局部波动率校准转为半鞅最优传输，对偶 HJB 给出 spot variance 显式反馈；3 因子与 5 因子 lifted Heston 均纳入测试，但摘要未给出任何误差或提速数字", "离线用物理信息 DeepONet 学一次对偶解族，在线仅需对偶变量求导即可随报价复用；需要有限因子近似、参考 rough Heston 参数与完整欧式期权报价链，原文未见开源代码", "全部测试基于模型生成的合成报价，无真实期权链、无买卖价差与报价噪音，也未给出训练集外参数区间的外推误差与校准残差量化，复现需自行补齐验证环节"], "quant_relevance": "研究工具 / 工作流提效（校准延迟从迭代求解降为一次前向求导）+ 风险建模（欧式期权链的波动率曲面重复校准与情景重定价）", "possible_use_case": "接入期权做市或风险的校准管线：先用 SPX、SPY 欧式期权链做模型生成数据，按本文流程训练 3 因子或 5 因子 lifted Heston 对应的 DeepONet 对偶算子；实盘报价更新时只对算子求导做重定价与 Greeks，替代每次重解 HJB；随后再用真实报价链测拟合残差和单次重定价延迟。", "limitations": "摘要仅描述方法，无任何定量结果（误差、校准时间、Greeks 精度），需读正文核实；所有实验均为模型生成报价，未涉及真实期权链的买卖价差、离散报价与套利约束，实盘拟合误差可能显著放大；有限因子马尔可夫近似对粗糙度参数的误差边界未在摘要中给出；DeepONet 离线学习存在训练参数区间之外的外推风险；无公开代码，复现成本高；所提供的 arXiv 编号 2612.28139 与 HTML 链接无法核验，原文图表不可见，故 key_figures 为空，摘要基于定性描述。", "read_priority": "中", "key_figures_md": "", "relevance_score": 7.8, "novelty_score": 9.565, "academic_score": 9.681, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 6.905, "display_title": "因子、期权、定价、方差研究论文", "tldr": "物理信息 DeepONet 离线学习半鞅最优传输的对偶 HJB 解，把 rough Heston 局部波动率校准从每次重解 PDE 变成在线微分，在 3/5 因子局部 lifted Heston 合成报价上独立模拟拟合成功", "core_value": "对你的量化工作帮助：把它拆成一个期权 / 波动率复现任务，先验证因子、期权、定价、方差是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["把 rough Heston 有限因子近似下的局部波动率校准转为半鞅最优传输，对偶 HJB 给出 spot variance 显式反馈；3 因子与 5 因子 lifted Heston 均纳入测试，但摘要未给出任何误差或提速数字", "离线用物理信息 DeepONet 学一次对偶解族，在线仅需对偶变量求导即可随报价复用；需要有限因子近似、参考 rough Heston 参数与完整欧式期权报价链，原文未见开源代码", "全部测试基于模型生成的合成报价，无真实期权链、无买卖价差与报价噪音，也未给出训练集外参数区间的外推误差与校准残差量化，复现需自行补齐验证环节"], "reference_url": "http://arxiv.org/abs/2612.28139v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "期权 / 波动率", "priority_label": "中", "source_type_label": "论文"}, {"id": "487ecf6870a2875526372b4237fe03f008f537dfdf806ef9290f7758fa47a4bb", "source": "arXiv", "source_type": "paper", "title": "Forecasting a Gannon: Does a Time-Series Foundation Model Know a Superstorm When It Sees One?", "url": "http://arxiv.org/abs/2612.28912v1", "authors": ["Jayabrata Bhaduri"], "published_at": "2026-12-17", "collected_at": "2026-12-19T01:55:46Z", "raw_text": "Time-series foundation models are used zero-shot on many kinds of data, but it is unclear whether their forecast scenarios are useful for rare, extreme geophysical events. We test TimesFM 3.0, with TimesFM 2.5 as a secondary arm, on hourly Dst, the ring-current index used to define geomagnetic storms. Given the first 13 hours after the onset of a severe storm and 512 hours of context, each model generated 1,000 scenario paths for the next 168 hours (the recovery phase) by one-step ancestral sampling from its decile forecasts. We compared them with a mean-reverting jump-diffusion and a historical-analog bootstrap, using a 0-dimensional persistence fingerprint (P1), coverage of the observed series by the 5-95% band (P2) and a comparison against both baselines (P3). The primary event was the May 2024 Gannon storm; three storms tested robustness, and two storms from 2025-2026 were reported separately. Protocol, thresholds and code were hashed before any forecast was generated, and 32 sealed outputs were verified against a manifest. The pre-specified verdict for TimesFM 3.0 is FAIL: on the primary event P1 (27.1%) and P2 (100%) were met, but the analog bootstrap matched the storm shape slightly more often (30.8%), and the robustness criterion was met on one of three events. A post-hoc diagnostic shows that P2 is easy to pass: the TimesFM 3.0 band is on average about five times wider than the observed range and reaches about -2,000 nT, far below any recorded value, while the median path tracks the storm. The study was not pre-registered and most events are probably in the models' training data.", "abstract": "Time-series foundation models are used zero-shot on many kinds of data, but it is unclear whether their forecast scenarios are useful for rare, extreme geophysical events. We test TimesFM 3.0, with TimesFM 2.5 as a secondary arm, on hourly Dst, the ring-current index used to define geomagnetic storms. Given the first 13 hours after the onset of a severe storm and 512 hours of context, each model generated 1,000 scenario paths for the next 168 hours (the recovery phase) by one-step ancestral sampling from its decile forecasts. We compared them with a mean-reverting jump-diffusion and a historical-analog bootstrap, using a 0-dimensional persistence fingerprint (P1), coverage of the observed series by the 5-95% band (P2) and a comparison against both baselines (P3). The primary event was the May 2024 Gannon storm; three storms tested robustness, and two storms from 2025-2026 were reported separately. Protocol, thresholds and code were hashed before any forecast was generated, and 32 sealed outputs were verified against a manifest. The pre-specified verdict for TimesFM 3.0 is FAIL: on the primary event P1 (27.1%) and P2 (100%) were met, but the analog bootstrap matched the storm shape slightly more often (30.8%), and the robustness criterion was met on one of three events. A post-hoc diagnostic shows that P2 is easy to pass: the TimesFM 3.0 band is on average about five times wider than the observed range and reaches about -2,000 nT, far below any recorded value, while the median path tracks the storm. The study was not pre-registered and most events are probably in the models' training data.", "content_hash": "315615b2676929fa3769d8d8b5cebcce4377643e03d94f5ac97c5a1a0d68ffe5", "category": "Machine Learning for Finance", "tags": ["forecasting", "foundation model"], "language": "en", "metadata": {"arxiv_categories": ["cs.LG", "physics.space-ph"]}, "one_line_summary": "TimesFM 3.0 零样本预测极端磁暴场景失败（P1 27.1% 低于历史类比 bootstrap 的 30.8%），并显示 90% 预测区间覆盖率可被约 5 倍超宽区间轻易刷满", "technical_summary": "时间序列基础模型已被广泛用于零样本预测，但在低频、极端事件上能否生成有用的情景分布尚不清楚。作者用小时频 Dst（地磁暴环电流指数）做测试：给定严重磁暴爆发后前 13 小时数据和 512 小时历史上下文，TimesFM 3.0（附 TimesFM 2.5 作为次要实验组）从分位数预测做一步祖先采样，各生成 1000 条未来 168 小时（恢复阶段）的情景路径，再与均值回复跳跃扩散模型、历史类比 bootstrap 对比，并预先锁定三个判据：持续性指纹 P1（27.1%）、5–95% 区间对观测序列的覆盖率 P2（100%）、与两个基线的对比 P3。协议、阈值和代码在生成任何预测结果前已完成哈希，32 份封存输出经 manifest 核验。预先设定的判定为 FAIL：主事件上 P1 与 P2 达标，但历史类比 bootstrap 匹配风暴形态的比例更高（30.8% vs 27.1%），且鲁棒性判据在三个事件中仅通过 1 个；事后诊断发现 P2 的达标门槛过低，TimesFM 3.0 的区间平均比观测波动范围宽约 5 倍、最低延伸到约 -2000 nT（远低于任何有记录的值），而只有中位数路径跟上了风暴。", "key_points": ["TimesFM 3.0 零样本预测 Gannon 磁暴：P1 27.1%、P2 100%，但输给历史类比 bootstrap 的 30.8%，3 个鲁棒性事件仅 1 个达标，预先设定判定为 FAIL", "协议和阈值在预测前完成哈希，32 份输出经 manifest 核验，代码与判定流程可直接复用，但要小时频 Dst 数据和按分位数采样生成情景路径的框架", "未预注册且多数磁暴事件大概率落在训练集中，存在数据泄漏；P2 覆盖率门槛过低——约 5 倍超宽区间延伸到 -2000 nT 即可满分，事后诊断才暴露"], "quant_relevance": "风险建模 + 研究工具/工作流提效", "possible_use_case": "把这套评测协议用到自家波动率/回撤情景生成模型的验收上：预测前先锁定覆盖率阈值、区间宽度上限和至少一个历史类比 bootstrap 基线，再记录哈希留证；下次评估 TimesFM 类模型做尾部风险情景时可直接沿用 P1/P2/P3 三判据结构。", "limitations": "研究对象是地球物理 Dst 指数，与金融收益序列无直接对应，只能迁移方法论；作者自己承认未预注册、多数磁暴事件可能在训练数据中，存在严重的样本外风险且难以排除；单主事件 + 3 个鲁棒性事件 + 2 个 2025–2026 年事件，样本量极小，统计结论不稳；未涉及任何交易成本、执行或组合层面假设，因此“FAIL”结论只在概率预测校准维度成立，不能外推到其他数据域。", "read_priority": "低", "key_figures_md": "- **Figure（情景路径图，见 HTML 版）**：2024 年 5 月 Gannon 磁暴恢复阶段：TimesFM 3.0 的 1000 条采样路径与观测 Dst 序列叠加，5–95% 带下探到约 -2000 nT\n- **Figure / Table（判据汇总，见 HTML 版）**：P1 持续性指纹、P2 覆盖率、P3 基线对比在 1 个主事件和 3 个鲁棒性事件上的通过情况：TimesFM 3.0 仅 1/3 鲁棒性事件达标，历史类比 bootstrap 为 30.8% vs 27.1%\n- **Figure（区间宽度诊断，见 HTML 版）**：TimesFM 3.0 预测带宽度相对观测范围的倍数（均值约 5 倍）事后诊断，说明覆盖率指标门槛过低\n- [原文图表（HTML版）](https://arxiv.org/html/2612.28912)", "relevance_score": 5.4, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 7.5, "final_score": 6.833, "display_title": "预测、跳扩散、扩散模型研究论文", "tldr": "TimesFM 3.0 零样本预测极端磁暴场景失败（P1 27.1% 低于历史类比 bootstrap 的 30.8%），并显示 90% 预测区间覆盖率可被约 5 倍超宽区间轻易刷满", "core_value": "对你的量化工作帮助：把它拆成一个金融机器学习复现任务，先验证预测、跳扩散、扩散模型是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["TimesFM 3.0 零样本预测 Gannon 磁暴：P1 27.1%、P2 100%，但输给历史类比 bootstrap 的 30.8%，3 个鲁棒性事件仅 1 个达标，预先设定判定为 FAIL", "协议和阈值在预测前完成哈希，32 份输出经 manifest 核验，代码与判定流程可直接复用，但要小时频 Dst 数据和按分位数采样生成情景路径的框架", "未预注册且多数磁暴事件大概率落在训练集中，存在数据泄漏；P2 覆盖率门槛过低——约 5 倍超宽区间延伸到 -2000 nT 即可满分，事后诊断才暴露"], "reference_url": "http://arxiv.org/abs/2612.28912v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "金融机器学习", "priority_label": "低", "source_type_label": "论文"}, {"id": "8eebc4f6ce1f2c21e75b696a65c1e45ca58f2afc9b5c4f613f828eb01ee103b4", "source": "arXiv", "source_type": "paper", "title": "Optimal Insurance Design with an Intractable Claim under Dependence Ambiguity", "url": "http://arxiv.org/abs/2612.28862v1", "authors": ["Jiacheng Fan", "Zuo Quan Xu"], "published_at": "2026-12-17", "collected_at": "2026-12-19T01:54:28Z", "raw_text": "We study optimal insurance for a primary loss alongside an uninsurable background risk with known marginals under Huber contamination dependence ambiguity. The buyer selects a no-sabotage indemnity, finances its distortion premium from wealth, and maximises worst-case expected utility. One anti-comonotonic mixture is uniformly least favourable, yielding layerwise and three-region characterisations, full-insurance and policy-limit thresholds, and nonquadratic tail welfare costs. Ambiguity lowers dependence exposure, yet under prudence, it reduces expenditure across open classes of smooth reference densities despite rising gross hedging gains. We also establish payment comparisons and deductible conditions, and show that under exponential utility the problem is equivalent to a rank-dependent utility model whose attainable probability weights are characterised by convex order.", "abstract": "We study optimal insurance for a primary loss alongside an uninsurable background risk with known marginals under Huber contamination dependence ambiguity. The buyer selects a no-sabotage indemnity, finances its distortion premium from wealth, and maximises worst-case expected utility. One anti-comonotonic mixture is uniformly least favourable, yielding layerwise and three-region characterisations, full-insurance and policy-limit thresholds, and nonquadratic tail welfare costs. Ambiguity lowers dependence exposure, yet under prudence, it reduces expenditure across open classes of smooth reference densities despite rising gross hedging gains. We also establish payment comparisons and deductible conditions, and show that under exponential utility the problem is equivalent to a rank-dependent utility model whose attainable probability weights are characterised by convex order.", "content_hash": "a8a462b8388b58706066e29729da19e0247cca934b5328de8a395d2ded980c98", "category": "Risk Management", "tags": ["exposure", "hedging", "risk"], "language": "en", "metadata": {"arxiv_categories": ["q-fin.MF"]}, "one_line_summary": "Huber 污染依赖模糊下的最优保险：单一反单调混合是最不利分布，最优赔付呈三段分层结构，且指数效用下等价于秩依赖效用模型", "technical_summary": "解决的是：主损失可以投保，另有一个不可保的背景风险；两者边缘分布已知但联合分布不确定，此时应买哪种赔付结构。方法是在 Huber 污染依赖模糊集（一个参考 copula 与一个污染 copula 的凸组合）下，以扭曲保费（distortion premium）定价，并用最坏情况期望效用为目标，同时要求赔付函数满足 no-sabotage 条件。结论：不依赖于具体损失形状的一类反单调混合（anti-comonotonic mixture）成为一致最不利分布，从而最优合同可通过逐层优化（layerwise）刻画出三段区域结构，并给出全险阈值与保单限额阈值；模糊性降低了依赖敞口，但在 prudence（三阶导正）条件下，尽管毛对冲收益上升，最优支出反而下降，且尾部福利损失是非二次的。进一步在指数效用下，问题等价于一个秩依赖效用模型，其可达概率权重由凸序（convex order）刻画；还给出了赔付大小的比较结论与免赔额条件。原文未提供任何数值实验或实证 Sharpe/收益指标。", "key_points": ["原文缺乏量化指标与数值实验，结论待复核：全文为解析刻画，最不利分布唯一为反单调混合，最优赔付呈三段结构与限额阈值、指数效用等价于权重由凸序刻画的秩依赖效用模型", "量化可用性：无代码、无实证，落地需自行实现模糊集构造（ε-污染球）与扭曲保费定价，并在数值网格上求解变分问题；数据上只需两类损失的边际分布估计，门槛是理论推导而非数据", "局限批判：ε-污染半径与参考 copula 均为外生假设且无数据驱动校准，模型只有单期、单一不可保背景风险、无交易成本与流动性约束，三段结构与 prudence 条件下的结论对 ε 和参考密度的光滑类假设敏感"], "quant_relevance": "风险建模（尾部保护结构设计、模糊厌恶下的稳健决策）", "possible_use_case": "把股票多头视为主损失、行业/风格因子暴露视为不可保背景风险，用历史数据估计两者边际分布，设定 ε-污染球，按逐层条件求解三段式最优赔付结构，用来决定尾部保护工具的触发区间、限额与免赔额，替代拍脑袋设定的 strike/spread 结构。", "limitations": "仅为学术摘要，未提供图表、数值结果或代码，无法评估数值稳定性与实现成本；纯单期静态模型，忽略动态再平衡、交易成本与保证金约束；ε-污染半径与参考依赖函数缺乏经验校准方法，实际效果高度依赖这两项输入；结论建立在 prudence 与光滑密度类等较严格假设上，实证中平滑核估计误差可能破坏阈值刻画；与主流量化交易工作流（alpha、执行）关联较弱，偏精算与决策理论。", "read_priority": "低", "key_figures_md": "", "relevance_score": 7.3, "novelty_score": 9.565, "academic_score": 9.607, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 6.744, "display_title": "风险研究论文", "tldr": "Huber 污染依赖模糊下的最优保险：单一反单调混合是最不利分布，最优赔付呈三段分层结构，且指数效用下等价于秩依赖效用模型", "core_value": "对你的量化工作帮助：把它拆成一个风险管理复现任务，先验证风险是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["原文缺乏量化指标与数值实验，结论待复核：全文为解析刻画，最不利分布唯一为反单调混合，最优赔付呈三段结构与限额阈值、指数效用等价于权重由凸序刻画的秩依赖效用模型", "量化可用性：无代码、无实证，落地需自行实现模糊集构造（ε-污染球）与扭曲保费定价，并在数值网格上求解变分问题；数据上只需两类损失的边际分布估计，门槛是理论推导而非数据", "局限批判：ε-污染半径与参考 copula 均为外生假设且无数据驱动校准，模型只有单期、单一不可保背景风险、无交易成本与流动性约束，三段结构与 prudence 条件下的结论对 ε 和参考密度的光滑类假设敏感"], "reference_url": "http://arxiv.org/abs/2612.28862v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "风险管理", "priority_label": "低", "source_type_label": "论文"}, {"id": "5a2c2d08cb0b0bc02a6d94cf9966489de01ddb6c7e41cda9fe962cf0226c259f", "source": "arXiv", "source_type": "paper", "title": "AFPA: Alternating FBSDE--PINN Algorithm for Structural Carbon Allowance Pricing", "url": "http://arxiv.org/abs/2612.29093v1", "authors": ["Erwan Chartier", "Matthias Ehrhardt"], "published_at": "2026-12-17", "collected_at": "2026-12-19T01:54:28Z", "raw_text": "Structural models of emission trading systems determine the price of a carbon allowance based on market fundamentals, such as electricity demand, fuel prices, and cumulative emissions. Because the emission rate depends on the allowance price via the merit order of power generation, the allowance price is the solution to a fully coupled forward--backward stochastic differential equation (FBSDE). Equivalently, it solves a nonlinear, degenerate parabolic partial differential equation (PDE) in several state variables with a discontinuous terminal condition. Grid-based solvers suffer from the curse of dimensionality, and standard physics-informed neural networks (PINNs) tend to overshoot and undershoot near the terminal discontinuity. We propose an Alternating FBSDE--PINN Algorithm (AFPA) that uses two representations of the same pricing problem. The PINN enforces the local differential form of the PDE, and a deep FBSDE solver simulated by Monte Carlo provides pathwise estimates based on the probabilistic representation. These two neural networks are alternately trained and coupled through mutual consistency terms. In particular, the Monte Carlo estimates enter the PINN loss as a probabilistic consistency regularization, and we show that Monte Carlo noise in these estimates does not bias the minimizer of the expected regularization term. Collocation points concentrated near the discontinuity and an exact boundary condition at the emission cap complete the method. Numerical experiments on fully coupled benchmark FBSDEs with known solutions show that the Monte Carlo supervision reduces the PINN error at the initial state and along the trajectories by a factor of up to five, and that each coupling direction improves the receiving network when the emitting network is the more accurate one.", "abstract": "Structural models of emission trading systems determine the price of a carbon allowance based on market fundamentals, such as electricity demand, fuel prices, and cumulative emissions. Because the emission rate depends on the allowance price via the merit order of power generation, the allowance price is the solution to a fully coupled forward--backward stochastic differential equation (FBSDE). Equivalently, it solves a nonlinear, degenerate parabolic partial differential equation (PDE) in several state variables with a discontinuous terminal condition. Grid-based solvers suffer from the curse of dimensionality, and standard physics-informed neural networks (PINNs) tend to overshoot and undershoot near the terminal discontinuity. We propose an Alternating FBSDE--PINN Algorithm (AFPA) that uses two representations of the same pricing problem. The PINN enforces the local differential form of the PDE, and a deep FBSDE solver simulated by Monte Carlo provides pathwise estimates based on the probabilistic representation. These two neural networks are alternately trained and coupled through mutual consistency terms. In particular, the Monte Carlo estimates enter the PINN loss as a probabilistic consistency regularization, and we show that Monte Carlo noise in these estimates does not bias the minimizer of the expected regularization term. Collocation points concentrated near the discontinuity and an exact boundary condition at the emission cap complete the method. Numerical experiments on fully coupled benchmark FBSDEs with known solutions show that the Monte Carlo supervision reduces the PINN error at the initial state and along the trajectories by a factor of up to five, and that each coupling direction improves the receiving network when the emitting network is the more accurate one.", "content_hash": "00131b09f79813079c21903106af313fce74f9bc2a6032591d2b2336a19c0327", "category": "Options / Volatility", "tags": ["factor", "neural", "pricing"], "language": "en", "metadata": {"arxiv_categories": ["q-fin.CP", "q-fin.MF"]}, "one_line_summary": "AFPA 交替训练 PINN 与深度 FBSDE 求解器，将初值处与沿路径的定价误差最高降低 5 倍", "technical_summary": "问题：碳配额价格由电力需求、燃料价格、累计排放等基本面决定，而排放率又通过机组优先调度（merit order）依赖配额价格本身，因此价格是前后向全耦合 FBSDE 的解，等价于多状态变量、非线性、退化抛物 PDE，且终端条件在排放上限处不连续——网格法受维度诅咒，标准 PINN 在终端不连续处会过冲/欠冲。方法：AFPA 用同一问题的两种表示，PINN 负责 PDE 局部微分约束，深度 FBSDE 求解器（Monte Carlo 模拟）负责概率表示下的路径估计，两个网络交替训练并通过相互一致性项耦合；Monte Carlo 估计作为概率一致性正则进入 PINN 损失，并证明估计中的 Monte Carlo 噪声不会使期望正则项的最小点产生偏差；配合在不连续处加密的配点以及排放上限处的精确边界条件。结果：在具有已知解析解的完全耦合基准 FBSDE 上，Monte Carlo 监督使初值处和沿轨迹的 PINN 误差最多降低到原来的 1/5，且当“发射”网络精度更高时，任一耦合方向都能提升“接收”网络。", "key_points": ["PINN 与 Monte Carlo 深度 FBSDE 交替耦合，在已知解的完全耦合基准上把初值与路径误差最多降到 1/5，且证明 MC 噪声不偏移正则项最小点", "只需基本面路径（电力需求、燃料价格）模拟加一个 PDE 网络即可落地，无需网格离散；代码未开源但算法步骤与损失项描述完整，可复现性中高", "实验全部基于有解析解的合成基准，未接入真实 EU ETS 配额价格做校准与样本外检验，也未评估多状态变量维度下的训练成本与不连续点精度收敛性"], "quant_relevance": "衍生品/结构性产品定价的数值方法：解决多状态变量非线性退化抛物 PDE + 不连续终端条件（排放上限）下的精度问题；替代网格法受维度诅咒的定价引擎。", "possible_use_case": "把 AFPA 当定价引擎替换碳配额结构性模型中的有限差分求解器：先用电力需求/燃料价格模拟生成路径，训练 PINN 分支，再用 MC 分支做路径一致性监督；同一套双分支架构也可迁移到含违约边界、障碍或赎回条款的其他非线性定价问题。", "limitations": "数值验证只在具备闭式解的合成 FBSDE 上完成，缺少 EU ETS 实际数据的校准与样本外检验；仅报告误差下降倍数，未给出训练时间、样本效率与高维（状态变量继续增加）时的表现；交替训练对两个网络初始精度的依赖（原文明确要求“发射网络更准确”才保证受益）可能在实际中形成不稳定的鸡生蛋问题；未涉及碳市场流动性、交易成本与价格跳跃这些实盘因素。", "read_priority": "中", "key_figures_md": "- **Figure 1**：AFPA 结构图：PINN 分支与深度 FBSDE（Monte Carlo）分支的双向一致性耦合与交替训练流程\n- **Table 1**：基准 FBSDE 上 PINN 单独训练 vs AFPA 的初值误差与沿轨迹误差对比（最多 5 倍下降）\n- **Figure 2**：终端不连续区附近的误差分布与配点加密效果对比\n- [原文图表（HTML版）](https://arxiv.org/html/2612.29093)", "relevance_score": 4.9, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 6.083, "display_title": "因子、定价研究论文", "tldr": "AFPA 交替训练 PINN 与深度 FBSDE 求解器，将初值处与沿路径的定价误差最高降低 5 倍", "core_value": "对你的量化工作帮助：把它拆成一个期权 / 波动率复现任务，先验证因子、定价是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["PINN 与 Monte Carlo 深度 FBSDE 交替耦合，在已知解的完全耦合基准上把初值与路径误差最多降到 1/5，且证明 MC 噪声不偏移正则项最小点", "只需基本面路径（电力需求、燃料价格）模拟加一个 PDE 网络即可落地，无需网格离散；代码未开源但算法步骤与损失项描述完整，可复现性中高", "实验全部基于有解析解的合成基准，未接入真实 EU ETS 配额价格做校准与样本外检验，也未评估多状态变量维度下的训练成本与不连续点精度收敛性"], "reference_url": "http://arxiv.org/abs/2612.29093v1", "report_sections": ["deep_learning_quant"], "report_section_labels": ["深度学习量化未来"], "category_label": "期权 / 波动率", "priority_label": "中", "source_type_label": "论文"}, {"id": "d816b01653c59d2bec1319937a1af1d3dbf53edf37c9b3b9ef8644abec823eb4", "source": "The Block", "source_type": "crypto_news", "title": "Standard Chartered sticks with bullish Arbitrum outlook despite crypto selloff", "url": "https://www.theblock.co/news/markets/2026-12-18-standard-chartered-sticks-with-bullish-arbitrum-outlook-despite-crypto-selloff-456108", "authors": [], "published_at": "2026-12-18", "collected_at": "2026-12-19T02:00:36Z", "raw_text": "Standard Chartered's Geoffrey Kendrick maintained his bullish view on Arbitrum despite recently slashing his bitcoin price forecasts.", "abstract": "Standard Chartered's Geoffrey Kendrick maintained his bullish view on Arbitrum despite recently slashing his bitcoin price forecasts.", "content_hash": "51ea89e012315cb3a97577a02558f2c407080cac697a5677c0e74e657c15f786", "category": "Crypto Quant", "tags": ["bitcoin", "crypto"], "language": "en", "metadata": {"feed_url": "https://www.theblock.co/rss.xml"}, "one_line_summary": "渣打银行下调比特币预测，但维持对 ARB 的看涨判断，因此形成 BTC/ARB 的相对观点分歧", "technical_summary": "渣打银行数字资产研究主管 Geoffrey Kendrick 在最新一次预测调整中下调了比特币的目标价，但对 Arbitrum 代币 ARB 的看涨判断没有改变，即形成“看空 BTC、看多 ARB”的相对观点。该立场的背景是近期加密市场的整体抛售。报道本身只是标题级别的摘要，没有披露 ARB 目标价、预测时间窗口、估值方法或链上指标依据，也没有说明 BTC 预测被下调的具体幅度。", "key_points": ["渣打银行的 Geoffrey Kendrick 下调了 BTC 价格预测，但保留了对 ARB 的看涨判断，而当时市场正处于抛售行情中", "可作为观察机构分析师观点事件的外生信号，输入 ARB/BTC 相对强弱（RS）的短周期研究；也可配合永续合约资金费率与基差变化做事件窗口测试", "报道全文没有披露 ARB 目标价、时间周期、估值逻辑和下调 BTC 预测的具体幅度，因此这类观点性判断不能直接当作量化依据，仍需用链上数据和现货数据复核"], "quant_relevance": "因子 / alpha 信号：机构分析师观点可作为事件驱动信号输入；执行 / 交易成本：可能影响 ARB 永续合约的资金费率与基差。", "possible_use_case": "可将该条记录到“机构分析师观点”事件日志中，标记时间戳为 2026-12-18，观察其后 ARB/BTC 相对价格、ARB 永续合约资金费率与未平仓合约量在 1–5 日窗口内的方向漂移；单个事件样本量不足，需累积 6 个月以上的类似事件再做统计检验。", "limitations": "原文只是标题级别的改写，正文不足两句话，没有目标价、时间窗口和估值方法，因此信息密度极低；分析师个人观点可能受到机构自身持仓或业务关系影响，存在利益冲突；这是方向性判断而不是可回测规则，样本量不足，不能单独构成策略；建议回到 The Block 原文页面和渣打研究原报告核实完整内容后再使用。", "read_priority": "中", "key_figures_md": "", "relevance_score": 5.4, "novelty_score": 9.78, "academic_score": 5.666, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.626, "display_title": "加密资产加密市场新闻情报", "tldr": "渣打银行下调比特币预测，但维持对 ARB 的看涨判断，因此形成 BTC/ARB 的相对观点分歧", "core_value": "对你的量化工作帮助：围绕加密资产补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["渣打银行的 Geoffrey Kendrick 下调了 BTC 价格预测，但保留了对 ARB 的看涨判断，而当时市场正处于抛售行情中", "可作为观察机构分析师观点事件的外生信号，输入 ARB/BTC 相对强弱（RS）的短周期研究；也可配合永续合约资金费率与基差变化做事件窗口测试", "报道全文没有披露 ARB 目标价、时间周期、估值逻辑和下调 BTC 预测的具体幅度，因此这类观点性判断不能直接当作量化依据，仍需用链上数据和现货数据复核"], "reference_url": "https://www.theblock.co/news/markets/2026-12-18-standard-chartered-sticks-with-bullish-arbitrum-outlook-despite-crypto-selloff-456108", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "中", "source_type_label": "加密市场新闻"}, {"id": "14b367ba2d21519ae1d7071a00173f3fa2a1d970a69eca5a551696ad49b7d087", "source": "CoinTelegraph", "source_type": "crypto_news", "title": "Bitget secures Dubai license for spot and margin crypto trading", "url": "https://cointelegraph.com/news/bitget-receives-full-vasp-license-dubais-vara?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "authors": [], "published_at": "2026-12-18", "collected_at": "2026-12-19T02:00:36Z", "raw_text": "Bitget plans to offer eligible UAE residents margin trading with up to 5x leverage once it receives the necessary operational approval.", "abstract": "Bitget plans to offer eligible UAE residents margin trading with up to 5x leverage once it receives the necessary operational approval.", "content_hash": "63a25338d37013db5deb8bebc4200944950f8a20d255e14d2da53587db33508e", "category": "Crypto Quant", "tags": ["crypto"], "language": "en", "metadata": {"feed_url": "https://cointelegraph.com/rss"}, "one_line_summary": "Bitget 获迪拜 VARA 全牌照，可做现货与最高 5 倍杠杆保证金交易，中东合规交易场所再增一家", "technical_summary": "Bitget 从迪拜虚拟资产监管局（VARA）取得完整 VASP 牌照，授权范围包含现货交易与保证金交易。公司计划在拿到运营批准后，向符合资格的阿联酋居民提供最高 5 倍杠杆的保证金产品。对量化交易者而言，这意味着中东地区又落地一个合规的杠杆交易通道，可与币安、OKX 等已获迪拜牌照的场所一起构成区域内多场所套利与流动性分散的候选池。原文未给出上线时间表、费率表、可交易标的数量或做市深度等关键执行参数。", "key_points": ["Bitget 获 VARA 完整 VASP 牌照，业务范围含现货与保证金，合格 UAE 居民最高可用 5 倍杠杆。", "可把 Bitget 迪拜实体加入多场所路由与基差、资金费率扫描名单，5 倍杠杆上限决定了套利策略的最高资金利用率。", "原文仅两句话，无上线日期、费率、标的清单与深度数据，且杠杆开放仍待运营批准，落地时点不确定。"], "quant_relevance": "执行 / 交易成本：新增一个受监管的现货+保证金交易场所，影响交易所路由与杠杆资金费率、基差来源；数据工程：需在行情采集与账户对接中新增该实体的场所配置。", "possible_use_case": "把 Bitget VARA 实体预置进交易所路由表和行情采集配置，待保证金产品上线后立即纳入「资金费率 + 5x 杠杆上限」的跨所基差扫描，并对比同辖区交易所（币安、OKX 迪拜实体）的费率与滑点。", "limitations": "来源为加密媒体对官方公告的转述，正文仅两句话，缺少上线时间、手续费、可交易对数量、做市深度、零售合格投资者门槛等量化执行参数；5 倍杠杆是上限而非实际可用配置，还需 VARA 运营批准才生效，落地时点与最终产品条款均需以 VARA 官方登记和 Bitget 公告复核后才能进入策略假设。", "read_priority": "高", "key_figures_md": "", "relevance_score": 4.9, "novelty_score": 9.78, "academic_score": 5.669, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.476, "display_title": "加密资产、杠杆加密市场新闻情报", "tldr": "Bitget 获迪拜 VARA 全牌照，可做现货与最高 5 倍杠杆保证金交易，中东合规交易场所再增一家", "core_value": "对你的量化工作帮助：围绕加密资产、杠杆补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["Bitget 获 VARA 完整 VASP 牌照，业务范围含现货与保证金，合格 UAE 居民最高可用 5 倍杠杆。", "可把 Bitget 迪拜实体加入多场所路由与基差、资金费率扫描名单，5 倍杠杆上限决定了套利策略的最高资金利用率。", "原文仅两句话，无上线日期、费率、标的清单与深度数据，且杠杆开放仍待运营批准，落地时点不确定。"], "reference_url": "https://cointelegraph.com/news/bitget-receives-full-vasp-license-dubais-vara?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "10867fd9b92cf0a0f68484f299b80597b864d23f63c4a6a69b2a19900d9b857b", "source": "CoinTelegraph", "source_type": "crypto_news", "title": "French Parliament passes 2027 budget without stablecoin swap tax", "url": "https://cointelegraph.com/news/france-adopts-2027-budget-stablecoin-tax-crypto-wallet-obligations?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "authors": [], "published_at": "2026-12-18", "collected_at": "2026-12-19T02:00:36Z", "raw_text": "A separate bill would tax gains on swaps into certain stablecoins and require wallet reporting if self-custodied holdings exceed 50,000 euros.", "abstract": "A separate bill would tax gains on swaps into certain stablecoins and require wallet reporting if self-custodied holdings exceed 50,000 euros.", "content_hash": "c54dec202eb00b8b0ac451ff9bba0c0b3d9e81fedc2e25f192555259a060307c", "category": "Alpha / Factor Research", "tags": [], "language": "en", "metadata": {"feed_url": "https://cointelegraph.com/rss"}, "one_line_summary": "法国 2027 预算案未纳入稳定币互换税，但另案拟对自托管超 5 万欧元的钱包强制申报并征税", "technical_summary": "法国议会通过了 2027 年预算案，市场此前担心的稳定币互换税（stablecoin swap tax）并未被写入这部预算案。但该税项被拆到另一部独立法案中：它会对「换入特定稳定币」产生的收益征税，同时要求自托管（self-custody）加密资产超过 50,000 欧元的钱包履行申报义务。对量化交易者的含义是：目前预算层面暂时无事，但这项独立法案若通过，法国税基用户把 USDT 换成 USDC 这类稳定币内部的换仓动作，就可能被当作应税事件处理，而自托管超过 5 万欧元的门槛则直接指向链上持仓的数据申报义务。", "key_points": ["2027 预算案通过且不含稳定币互换税，但独立法案拟对换入特定稳定币的收益征税，并设定 50,000 欧元自托管申报门槛", "欧洲做市商与量化基金可提前梳理稳定币换仓路径（如 USDT→USDC），并在自托管余额接近 5 万欧元时评估申报与税务成本，将其作为执行成本变量", "该条款仍处于独立法案阶段，税率、生效日期、「特定稳定币」白名单与钱包申报细则均未明确；原文仅有 2 句话转述，需核对法国官方立法文本与后续议会进程"], "quant_relevance": "执行 / 交易成本：影响欧洲稳定币换仓路径与法币出入金成本；风险建模：构成欧洲监管事件风险因子，需纳入合规与仓位监控。", "possible_use_case": "可作为欧洲稳定币换仓与出入金策略的监管风险因子：在稳定币对冲、跨所套利的路径选择中加入税务摩擦成本；同时对法国税基、自托管持仓接近 5 万欧元阈值的账户建立申报合规监控清单。", "limitations": "原文信息密度极低，仅两句话，无具体税率、生效时间、适用稳定币范围与申报方式；征收税款的条款属于尚未通过的独立法案，存在被修改或搁置的可能；媒体报道为二手信息，需以法国官方立法进程为准；此类监管事件对价格的直接影响通常有限，不宜单独作为交易信号。", "read_priority": "高", "key_figures_md": "", "relevance_score": 3.0, "novelty_score": 9.78, "academic_score": 5.678, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 5.308, "display_title": "阿尔法 / 因子研究加密市场新闻情报", "tldr": "法国 2027 预算案未纳入稳定币互换税，但另案拟对自托管超 5 万欧元的钱包强制申报并征税", "core_value": "对你的量化工作帮助：围绕阿尔法 / 因子研究补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["2027 预算案通过且不含稳定币互换税，但独立法案拟对换入特定稳定币的收益征税，并设定 50,000 欧元自托管申报门槛", "欧洲做市商与量化基金可提前梳理稳定币换仓路径（如 USDT→USDC），并在自托管余额接近 5 万欧元时评估申报与税务成本，将其作为执行成本变量", "该条款仍处于独立法案阶段，税率、生效日期、「特定稳定币」白名单与钱包申报细则均未明确；原文仅有 2 句话转述，需核对法国官方立法文本与后续议会进程"], "reference_url": "https://cointelegraph.com/news/france-adopts-2027-budget-stablecoin-tax-crypto-wallet-obligations?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "阿尔法 / 因子研究", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "12bc88eec3c33ff751c4d3de40f168a3615905cc1e1978eb485ed0091ab95790", "source": "The Block", "source_type": "crypto_news", "title": "Japan’s ruling parties propose easing tax reporting for trust-type stablecoins, paving the way for open onchain circulation", "url": "https://www.theblock.co/news/regulation/2026-12-18-japan-tax-reporting-trust-type-stablecoins-456092", "authors": [], "published_at": "2026-12-18", "collected_at": "2026-12-19T02:00:36Z", "raw_text": "Existing tax reporting requirements have hindered efforts to make trust-based yen stablecoins freely transferable between external wallets.", "abstract": "Existing tax reporting requirements have hindered efforts to make trust-based yen stablecoins freely transferable between external wallets.", "content_hash": "71ff24fb1976686cc845363555f08ca85e752cb8163e324a9f3ab3ac439cc55a", "category": "Alpha / Factor Research", "tags": [], "language": "en", "metadata": {"feed_url": "https://www.theblock.co/rss.xml"}, "one_line_summary": "日本执政党拟放宽信托型稳定币税务申报，日元稳定币有望自由转账至外部钱包", "technical_summary": "信托型日元稳定币此前受税务申报要求限制，无法在外部钱包之间自由转账，链上可用性受限。日本执政党提出放宽该申报义务，目标是让信托型稳定币可以开放地在链上流通。原文未给出具体税率调整幅度、生效时间表或涉及的稳定币发行方名单。", "key_points": ["日本执政党提议放宽信托型稳定币的税务申报要求，从而解除日元稳定币向外部钱包自由转账的限制。", "该调整落地后，日元稳定币将具备跨钱包流动性，可直接参考日元稳定币发行量、链上转账量以及日元交易对的价差变化。", "该提议仍处于提案阶段；原文未披露税率细节、生效时间与适用范围，仅来自 The Block 的单一报道，仍需以官方文件确认。"], "quant_relevance": "执行 / 交易成本：日元稳定币可在链上自由流通，这会改变日元交易对的做市深度、场内外价差，以及出入金通道的容量。数据工程：需新增对日元稳定币发行量与链上转账量的监控。", "possible_use_case": "将日元稳定币的链上流通量与交易所 JPY 交易对的买卖价差作为监控指标，为日元套利和做市策略提供前置信号；也可作为判断日本加密市场资金流入节奏的观察点。", "limitations": "该内容仅为提案消息，缺少具体税率数值、时间表和适用发行方；单一媒体报道尚未附带官方原文链接；从提案通过到稳定币实际自由流通还有实施周期，短期无法直接用于实盘建模。", "read_priority": "高", "key_figures_md": "", "relevance_score": 3.0, "novelty_score": 9.78, "academic_score": 5.674, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 5.307, "display_title": "阿尔法 / 因子研究加密市场新闻情报", "tldr": "日本执政党拟放宽信托型稳定币税务申报，日元稳定币有望自由转账至外部钱包", "core_value": "对你的量化工作帮助：围绕阿尔法 / 因子研究补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["日本执政党提议放宽信托型稳定币的税务申报要求，从而解除日元稳定币向外部钱包自由转账的限制。", "该调整落地后，日元稳定币将具备跨钱包流动性，可直接参考日元稳定币发行量、链上转账量以及日元交易对的价差变化。", "该提议仍处于提案阶段；原文未披露税率细节、生效时间与适用范围，仅来自 The Block 的单一报道，仍需以官方文件确认。"], "reference_url": "https://www.theblock.co/news/regulation/2026-12-18-japan-tax-reporting-trust-type-stablecoins-456092", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "阿尔法 / 因子研究", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "78486d0a646221400ee6db62e53315fd9cc4b7218f53c5e22c712e0dbb434034", "source": "The Block", "source_type": "crypto_news", "title": "SEC staff issues no-action letter letting Equiniti, Bullish convert shares to tokens", "url": "https://www.theblock.co/news/regulation/2026-12-18-sec-staff-issues-no-action-letter-letting-equiniti-bullish-convert-shares-tokens-456203", "authors": [], "published_at": "2026-12-18", "collected_at": "2026-12-19T02:00:36Z", "raw_text": "The SEC said it would not recommend charges against Equiniti and Bullish as they seek to enable the conversion of traditional stock shares.", "abstract": "The SEC said it would not recommend charges against Equiniti and Bullish as they seek to enable the conversion of traditional stock shares.", "content_hash": "e320669e6d4d3290ee23bb9ef2880288b0c1e9ca83bd112131dcd00585b862a9", "category": "Alpha / Factor Research", "tags": [], "language": "en", "metadata": {"feed_url": "https://www.theblock.co/rss.xml"}, "one_line_summary": "SEC 工作人员向 Equiniti 与 Bullish 发出 no-action letter，允许传统股票份额合规转为代币，代币化股票进入可实操阶段", "technical_summary": "核心问题是传统股票份额转化为链上代币时存在证券发行与过户环节的执法风险，导致发行方与交易平台无法规模化推进。SEC 工作人员以 no-action letter 的形式表态，不推荐对 Equiniti（股票过户与登记代理机构）和 Bullish（持牌加密交易所）在促成传统股票份额转换为代币的过程中提起执法行动。结论是代币化股票在过户链条上获得了工作人员层面的监管豁免许可，Bullish 具备上线代币化股票产品的合规前提。原文未披露适用股票范围、生效日期、托管安排与结算周期，也无法从原文确认该函是否覆盖二级市场交易与跨境分销。", "key_points": ["SEC 工作人员不提议对 Equiniti、Bullish 将传统股票份额转为代币的行为提起指控，代币化股票过户环节获得工作人员层面的监管豁免许可。", "跟踪 Bullish 上线的代币化股票标的：与美股现货价差、资金费率及美东盘后至次日开盘的价格发现，对跨市场基差、做市与盘后信息交易有用。", "原文仅两句重复表述，未给出适用股票清单、生效日期、托管与结算细节；no-action letter 只是工作人员层面的立场，无法律约束力，可被后续推翻，落地时点不确定。"], "quant_relevance": "数据工程 / alpha 信号：代币化股票将传统美股延伸至 7×24 小时链上交易时段，为跨市场基差、盘后价格发现与做市策略提供新标的池，同时引入新的行情与链上数据源。", "possible_use_case": "把 Bullish 代币化股票价格与 NYSE/Nasdaq 收盘价做成基差序列，测试它在美东盘后（收盘至次日开盘）是否有对开盘跳空的前瞻信息；同时把该标的加入跨场所做市库存管理与价差统计套利监控。", "limitations": "原文信息极少，只有两句重复的同义表述，来源是加密媒体转述，未含监管函本身；no-action letter 是 SEC 工作人员层面的立场声明，不构成正式规则，可能被后续政策调整取代；代币化股票在链上流动性较低，且与美股交易时段不重叠，价差含较大噪音，不能直接当作无风险基差；实际可交易标的、是否产生成交深度与手续费结构均需等待 Bullish 上线细节确认，摘要基于定性描述，缺乏量化证据。", "read_priority": "高", "key_figures_md": "", "relevance_score": 3.0, "novelty_score": 9.78, "academic_score": 5.674, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 5.307, "display_title": "阿尔法 / 因子研究加密市场新闻情报", "tldr": "SEC 工作人员向 Equiniti 与 Bullish 发出 no-action letter，允许传统股票份额合规转为代币，代币化股票进入可实操阶段", "core_value": "对你的量化工作帮助：围绕阿尔法 / 因子研究补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["SEC 工作人员不提议对 Equiniti、Bullish 将传统股票份额转为代币的行为提起指控，代币化股票过户环节获得工作人员层面的监管豁免许可。", "跟踪 Bullish 上线的代币化股票标的：与美股现货价差、资金费率及美东盘后至次日开盘的价格发现，对跨市场基差、做市与盘后信息交易有用。", "原文仅两句重复表述，未给出适用股票清单、生效日期、托管与结算细节；no-action letter 只是工作人员层面的立场，无法律约束力，可被后续推翻，落地时点不确定。"], "reference_url": "https://www.theblock.co/news/regulation/2026-12-18-sec-staff-issues-no-action-letter-letting-equiniti-bullish-convert-shares-tokens-456203", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "阿尔法 / 因子研究", "priority_label": "高", "source_type_label": "加密市场新闻"}], "source_stats": {"arXiv": 6, "The Block": 3, "CoinTelegraph": 2}, "category_counts": {"Machine Learning for Finance": 2, "LLM / Agents for Quant": 1, "Options / Volatility": 2, "Risk Management": 1, "Crypto Quant": 2, "Alpha / Factor Research": 3}, "section_counts": {"ai_quant_tools": 5, "deep_learning_quant": 1, "daily_news": 5}, "sections": [{"key": "deep_learning_quant", "label": "深度学习量化未来", "description": "技术主线：深度学习、强化学习、Transformer、图神经网络、表征学习、订单簿预测、金融时间序列大模型等在量化里的应用。"}, {"key": "ai_quant_tools", "label": "AI 量化工具", "description": "工具主线：能提升量化研究效率的 AI 工具、代码仓库、研究自动化、智能体、回测/数据工程工具和可接入团队工作流的基础设施。"}, {"key": "daily_news", "label": "Crypto 市场每日 Top 5", "description": "加密市场新闻主线：来自 CoinDesk、CoinTelegraph、The Block、Decrypt、Blockworks 等主流媒体当日最重要的 Crypto 市场报道。"}], "category_labels": {"Alpha / Factor Research": "阿尔法 / 因子研究", "Statistical Arbitrage": "统计套利", "Portfolio Construction": "组合构建", "Risk Management": "风险管理", "Options / Volatility": "期权 / 波动率", "Market Microstructure": "市场微观结构", "Execution / Transaction Cost": "交易执行 / 交易成本", "Machine Learning for Finance": "金融机器学习", "LLM / Agents for Quant": "量化大模型 / 智能体", "Crypto Quant": "加密资产量化", "Data Engineering": "数据工程", "Backtesting / Research Tools": "回测 / 研究工具", "Industry / Career": "行业 / 职业 / 合规", "Unclassified": "未分类"}, "priority_labels": {"High": "高", "Medium": "中", "Low": "低", "高": "高", "中": "中", "低": "低"}, "source_type_labels": {"paper": "论文", "forum": "论坛", "github": "代码仓库", "blog": "博客", "news": "新闻", "social": "社交媒体", "zhihu": "知乎", "x": "X", "quantml": "QuantML", "crypto_news": "加密市场新闻"}, "report_config": {"max_items_per_category": 5, "max_total_items": 60, "executive_brief_items": 5}}</script>
+  <script>
+    const payload = JSON.parse(document.getElementById('dashboard-data').textContent);
+    const items = payload.items || [];
+    const categoryLabels = payload.category_labels || {};
+    const priorityLabels = payload.priority_labels || {};
+    const sourceTypeLabels = payload.source_type_labels || {};
+    const state = {
+      query: '',
+      section: 'All',
+      category: 'All',
+      sort: 'score',
+      activeId: items[0]?.id || null,
+    };
+
+    const priorityRank = { High: 3, Medium: 2, Low: 1, '高': 3, '中': 2, '低': 1 };
+    const $ = (id) => document.getElementById(id);
+
+    // --- Feedback ---
+    const _feedbackStore = JSON.parse(localStorage.getItem('quant-feedback') || '{}');
+    function getFeedback(id) { return _feedbackStore[id] || 0; }
+    function setFeedback(id, signal) {
+      if (_feedbackStore[id] === signal) { delete _feedbackStore[id]; signal = 0; }
+      else { _feedbackStore[id] = signal; }
+      localStorage.setItem('quant-feedback', JSON.stringify(_feedbackStore));
+      fetch('http://localhost:8080/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, signal }),
+      }).catch(() => {});
+    }
+
+    function init() {
+      $('report-date').textContent = payload.report_date + ' - 主力源：arXiv / 知乎 / QuantML / 大型论坛 - 生成时间 ' + payload.generated_at;
+      $('metric-items').textContent = items.length;
+      $('metric-categories').textContent = new Set(items.map((item) => item.category)).size;
+      $('metric-high').textContent = items.filter((item) => priorityLabel(item.read_priority) === '高').length;
+      $('metric-avg').textContent = averageScore(items).toFixed(1);
+
+      buildSectionControls();
+      buildCategoryControls();
+      buildSourceList();
+      bindControls();
+      render();
+    }
+
+    function bindControls() {
+      $('search').addEventListener('input', (event) => {
+        state.query = event.target.value.trim().toLowerCase();
+        render();
+      });
+      $('category-select').addEventListener('change', (event) => {
+        state.category = event.target.value;
+        render();
+      });
+      $('section-select').addEventListener('change', (event) => {
+        state.section = event.target.value;
+        render();
+      });
+      $('sort-select').addEventListener('change', (event) => {
+        state.sort = event.target.value;
+        render();
+      });
+    }
+
+    function buildCategoryControls() {
+      const counts = countBy(items, 'category');
+      const categories = Object.keys(counts).sort();
+      const select = $('category-select');
+      select.innerHTML = option('All', `全部细分标签 (${items.length})`) +
+        categories.map((category) => option(category, `${categoryLabel(category)} (${counts[category]})`)).join('');
+
+      const list = $('category-list');
+      list.innerHTML = categoryButton('All', items.length) +
+        categories.map((category) => categoryButton(category, counts[category])).join('');
+
+      list.querySelectorAll('button').forEach((button) => {
+        button.addEventListener('click', () => {
+          state.category = button.dataset.category;
+          select.value = state.category;
+          if (state.category === 'All') {
+            state.section = 'All';
+            $('section-select').value = 'All';
+          }
+          render();
+        });
+      });
+    }
+
+    function buildSectionControls() {
+      const counts = payload.section_counts || {};
+      const sections = payload.sections || [];
+      const select = $('section-select');
+      select.innerHTML = option('All', `全部主线 (${items.length})`) +
+        sections
+          .filter((section) => counts[section.key])
+          .map((section) => option(section.key, `${section.label} (${counts[section.key]})`))
+          .join('');
+
+      const list = $('section-list');
+      list.innerHTML = sectionButton('All', '全部', items.length) +
+        sections
+          .filter((section) => counts[section.key])
+          .map((section) => sectionButton(section.key, section.label, counts[section.key]))
+          .join('');
+
+      list.querySelectorAll('button').forEach((button) => {
+        button.addEventListener('click', () => {
+          state.section = button.dataset.section;
+          select.value = state.section;
+          if (state.section === 'All') {
+            state.category = 'All';
+            $('category-select').value = 'All';
+          }
+          render();
+        });
+      });
+    }
+
+    function buildSourceList() {
+      const stats = payload.source_stats || {};
+      const entries = Object.entries(stats)
+        .filter(([source]) => !source.startsWith('fetched:'))
+        .sort((a, b) => b[1] - a[1]);
+      $('source-list').innerHTML = entries.length
+        ? entries.map(([source, count]) => `<li><span>${escapeHtml(source)}</span><b>${count}</b></li>`).join('')
+        : '<li><span>暂无来源统计</span><b>0</b></li>';
+    }
+
+    function render() {
+      let visible = items.filter(matchesFilters);
+      visible = sortItems(visible);
+      if (!visible.some((item) => item.id === state.activeId)) {
+        state.activeId = visible[0]?.id || null;
+      }
+
+      $('feed-title').textContent = feedTitle();
+      $('result-count').textContent = `展示 ${visible.length} 条 - 两条主线每条最多 ${payload.report_config.max_items_per_category} 条`;
+      renderSectionActive();
+      renderCategoryActive();
+      renderItems(visible);
+      renderDetail(visible.find((item) => item.id === state.activeId) || visible[0]);
+    }
+
+    function matchesFilters(item) {
+      const sectionMatch = state.section === 'All' || (item.report_sections || []).includes(state.section);
+      if (!sectionMatch) return false;
+      const categoryMatch = state.category === 'All' || item.category === state.category;
+      if (!categoryMatch) return false;
+      if (!state.query) return true;
+      const haystack = [
+        item.title,
+        item.display_title,
+        item.source,
+        item.source_type,
+        item.category,
+        categoryLabel(item.category),
+        sectionLabel(item.report_sections?.[0]),
+        sourceTypeLabel(item.source_type),
+        priorityLabel(item.read_priority),
+        item.one_line_summary,
+        item.technical_summary,
+        item.quant_relevance,
+        item.possible_use_case,
+        item.tldr,
+        item.core_value,
+        ...(item.key_points_list || []),
+        item.reference_url,
+      ].join(' ').toLowerCase();
+      return haystack.includes(state.query);
+    }
+
+    function sortItems(list) {
+      return [...list].sort((a, b) => {
+        if (state.sort === 'priority') {
+          return (priorityRank[b.read_priority] || 0) - (priorityRank[a.read_priority] || 0)
+            || b.final_score - a.final_score;
+        }
+        if (state.sort === 'source') {
+          return a.source.localeCompare(b.source) || b.final_score - a.final_score;
+        }
+        return b.final_score - a.final_score;
+      });
+    }
+
+    function renderCategoryActive() {
+      document.querySelectorAll('.category-button').forEach((button) => {
+        button.classList.toggle('active', button.dataset.category === state.category);
+      });
+    }
+
+    function renderSectionActive() {
+      document.querySelectorAll('.section-button').forEach((button) => {
+        button.classList.toggle('active', button.dataset.section === state.section);
+      });
+    }
+
+    function itemCard(item) {
+      const sec = item.report_sections?.[0] || 'other';
+      const sig = getFeedback(item.id);
+      return `
+        <article class="item ${item.id === state.activeId ? 'active' : ''}"
+                 data-id="${escapeAttr(item.id)}"
+                 data-section="${escapeAttr(sec)}">
+          <div class="item-top">
+            <h3>${escapeHtml(item.display_title || item.title)}</h3>
+            <div class="score">${Number(item.final_score).toFixed(1)}</div>
+          </div>
+          <div class="meta">
+            <span class="tag">${escapeHtml(categoryLabel(item.category))}</span>
+            <span class="tag">${escapeHtml(item.source)}</span>
+            <span class="tag">${escapeHtml(priorityLabel(item.read_priority))}</span>
+          </div>
+          ${readerFormat(item, true)}
+          <div class="feedback-row">
+            <button class="feedback-btn ${sig === 1 ? 'active-up' : ''}" data-feedback="1" title="有用">👍</button>
+            <button class="feedback-btn ${sig === -1 ? 'active-down' : ''}" data-feedback="-1" title="跳过">👎</button>
+            <span class="feedback-hint">${sig === 1 ? '已标记有用' : sig === -1 ? '已标记跳过' : ''}</span>
+          </div>
+        </article>
+      `;
+    }
+
+    function sectionGroupHeader(section, count) {
+      return `
+        <div class="section-group-header" data-section="${escapeAttr(section.key)}">
+          <span class="section-group-title">${escapeHtml(section.label)}</span>
+          <span class="section-group-count">${count} 条</span>
+        </div>
+      `;
+    }
+
+    function renderItems(visible) {
+      const container = $('items');
+      if (!visible.length) {
+        container.innerHTML = '<div class="empty">当前筛选条件下没有匹配内容。</div>';
+        return;
+      }
+
+      let html = '';
+      if (state.section === 'All') {
+        // Group by section in defined order, with a header for each group
+        const grouped = {};
+        for (const item of visible) {
+          const sec = item.report_sections?.[0] || 'other';
+          if (!grouped[sec]) grouped[sec] = [];
+          grouped[sec].push(item);
+        }
+        for (const section of (payload.sections || [])) {
+          const group = grouped[section.key];
+          if (!group || !group.length) continue;
+          html += sectionGroupHeader(section, group.length);
+          html += group.map((item) => itemCard(item)).join('');
+        }
+        // Append any items that fell into 'other' (shouldn't normally happen)
+        if (grouped['other']?.length) {
+          html += grouped['other'].map((item) => itemCard(item)).join('');
+        }
+      } else {
+        html = visible.map((item) => itemCard(item)).join('');
+      }
+
+      container.innerHTML = html;
+      container.querySelectorAll('.item').forEach((node) => {
+        node.addEventListener('click', () => {
+          state.activeId = node.dataset.id;
+          render();
+        });
+      });
+      container.querySelectorAll('.feedback-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const itemNode = btn.closest('.item');
+          setFeedback(itemNode.dataset.id, parseInt(btn.dataset.feedback, 10));
+          render();
+        });
+      });
+    }
+
+    function renderDetail(item) {
+      const detail = $('detail');
+      if (!item) {
+        detail.innerHTML = '<div class="empty">选择一条内容查看详情。</div>';
+        return;
+      }
+
+      detail.innerHTML = `
+        <h2>${escapeHtml(item.display_title || item.title)}</h2>
+        <div class="meta">
+          <span class="tag">${escapeHtml(categoryLabel(item.category))}</span>
+          <span class="tag">${escapeHtml(sourceTypeLabel(item.source_type))}</span>
+          <span class="tag">${escapeHtml(priorityLabel(item.read_priority))}</span>
+        </div>
+
+        ${readerFormat(item, false)}
+
+        <div class="detail-block">
+          <h3>评分拆解</h3>
+          <div class="breakdown">
+            ${bar('相关性', item.relevance_score)}
+            ${bar('新颖度', item.novelty_score)}
+            ${bar('学术性', item.academic_score)}
+            ${bar('讨论度', item.discussion_score)}
+            ${bar('可行动性', item.actionable_score)}
+          </div>
+        </div>
+
+      `;
+    }
+
+    function readerFormat(item, compact) {
+      const points = itemKeyPoints(item);
+      return `
+        <div class="reader-format ${compact ? 'compact' : ''}">
+          <div class="reader-block">
+            <h4>1. 这篇文章的太长不读</h4>
+            <p>${escapeHtml(item.tldr || item.one_line_summary || '')}</p>
+          </div>
+          <div class="reader-block">
+            <h4>2. 核心价值，对我量化的工作能够提供什么样的帮助</h4>
+            <p>${escapeHtml(item.core_value || '')}</p>
+          </div>
+          <div class="reader-block">
+            <h4>3. 关键核心点 / 论文或帖子摘要</h4>
+            <ol>${points.map((point) => `<li>${escapeHtml(point)}</li>`).join('')}</ol>
+          </div>
+          <div class="reader-block">
+            <h4>4. 原文链接</h4>
+            ${referenceHtml(item)}
+          </div>
+        </div>
+      `;
+    }
+
+    function itemKeyPoints(item) {
+      const points = Array.isArray(item.key_points_list)
+        ? item.key_points_list
+        : (Array.isArray(item.key_points) ? item.key_points : []);
+      const clean = points.filter(Boolean).slice(0, 3);
+      return clean.length ? clean : ['需要打开原文进一步确认方法、数据和适用边界。'];
+    }
+
+    function referenceHtml(item) {
+      const url = item.reference_url || '';
+      if (!url) return '<p>暂无可打开链接</p>';
+      return `
+        <a class="reader-reference" href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer">打开原文</a>
+        <small class="reference-url">${escapeHtml(url)}</small>
+      `;
+    }
+
+    function bar(label, value) {
+      const score = Number(value || 0);
+      const width = Math.max(0, Math.min(100, score * 10));
+      return `
+        <div class="bar">
+          <span>${label}</span>
+          <div class="bar-track"><div class="bar-fill" style="width: ${width}%"></div></div>
+          <b>${score.toFixed(1)}</b>
+        </div>
+      `;
+    }
+
+    function countBy(list, key) {
+      return list.reduce((acc, item) => {
+        acc[item[key]] = (acc[item[key]] || 0) + 1;
+        return acc;
+      }, {});
+    }
+
+    function averageScore(list) {
+      if (!list.length) return 0;
+      return list.reduce((sum, item) => sum + Number(item.final_score || 0), 0) / list.length;
+    }
+
+    function option(value, label) {
+      return `<option value="${escapeAttr(value)}">${escapeHtml(label)}</option>`;
+    }
+
+    function sectionButton(section, label, count) {
+      return `
+        <button class="category-button section-button" type="button" data-section="${escapeAttr(section)}">
+          <span>${escapeHtml(label)}</span>
+          <span class="count">${count}</span>
+        </button>
+      `;
+    }
+
+    function categoryButton(category, count) {
+      return `
+        <button class="category-button" type="button" data-category="${escapeAttr(category)}">
+          <span>${escapeHtml(category === 'All' ? '全部' : categoryLabel(category))}</span>
+          <span class="count">${count}</span>
+        </button>
+      `;
+    }
+
+    function categoryLabel(category) {
+      return categoryLabels[category] || category;
+    }
+
+    function sectionLabel(sectionKey) {
+      const section = (payload.sections || []).find((item) => item.key === sectionKey);
+      return section ? section.label : '其他';
+    }
+
+    function feedTitle() {
+      const parts = [];
+      if (state.section !== 'All') parts.push(sectionLabel(state.section));
+      if (state.category !== 'All') parts.push(categoryLabel(state.category));
+      return parts.length ? parts.join(' / ') : '今日情报';
+    }
+
+    function priorityLabel(priority) {
+      return priorityLabels[priority] || priority;
+    }
+
+    function sourceTypeLabel(sourceType) {
+      return sourceTypeLabels[sourceType] || sourceType;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function escapeAttr(value) {
+      return escapeHtml(value).replaceAll('`', '&#096;');
+    }
+
+    init();
+  </script>
+</body>
+</html>

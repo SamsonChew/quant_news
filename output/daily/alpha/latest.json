@@ -1,49 +1,43 @@
 {
-  "alpha_name": "爆仓反转与恐慌背离多头",
-  "hypothesis": "永续合约市场在急跌后，杠杆多头会被强制平仓并引发流动性真空出清；此时散户情绪指标（恐慌贪婪指数）仍停留在极度恐慌区间，但价格已经出现数日内最强反弹，说明抛压来自被迫卖出而非基本面，知情资金会在爆仓出清后的1-3天进场，对手盘是延迟反应的散户和在低流动性中追跌做空的高频做市商。",
-  "signal_logic": "数据字段：(1) Binance BTCUSDT 永续合约 1h K 线（close、volume）；(2) Coinglass 24h 聚合爆仓额（long+short liquidation notional）；(3) alternative.me Fear&Greed 日频指数；(4) Binance /fapi/v1/fundingRate 8h 资金费率；(5) Binance /fapi/v1/openInterest 持仓量。计算：liquidation_ratio = 过去24h爆仓额 / 过去30日爆仓额中位数；mom_24h = close_t / close_{t-24} - 1；funding_8h_mean = 过去3个结算周期资金费率均值。触发条件（每日 UTC 00:00 评估，日频）：liquidation_ratio ≥ 3.0 且 mom_24h ≥ +4% 且 F&G 指数 ≤ 30（价格涨而情绪仍处恐慌，形成背离）且 funding_8h_mean < 0.01%（说明空头没有被过度拥挤、反弹不是空头回补的假象）。持仓方向：触发后下一根 1h K 线开盘做多 BTCUSDT 永续，杠杆 1–2x；持有 48h 后在 UTC 00:00 平仓，或中途若 4h RSI(14) > 72 或 F&G 指数首次回升至 ≥ 55 则提前止盈出场。可选叠加腿：同时做多等权 ETHUSDT + SOLUSDT 永续，捕捉高 beta 反弹。",
+  "alpha_name": "USDC 贵金属永续基差套利",
+  "hypothesis": "币安新上线的 USDC 结算芯片股、黄金、白银永续由加密原生保证金资金主导，缺少传统商品做市商，追涨散户会把 mark price 和资金费率推高到偏离现货，对手盘正是这些用加密保证金做多 TradFi 敞口的动量散户；让两条腿的敞口相互对冲，就能吃到基差与资金费率回归的收益。",
+  "signal_logic": "数据字段：币安 USDC-M 永续（XAUUSDC、XAGUSDC 及芯片股永续）每小时 close、markPrice、lastFundingRate、premiumIndex；对照腿为 PAXG/USDT、XAUT/USDT 永续和现货（Bybit、OKX、币安），以及 LBMA/FRED 黄金现货。计算：basis_t=(mark_perp-mark_spot)/mark_spot；资金费率差 f_spread=funding_annualized_new − funding_annualized_proxy。触发条件：按 1 小时频率计算，当 basis 的 72 小时滚动 z 分数 |z_basis|>2 且同号 z_funding>1.5，并在下一根 1 小时 K 线开盘入场；方向为做空溢价偏高的一条腿，同时做多折价偏低的一条腿，两腿按 delta 中性配比，保证金币种分别用 USDC 和 USDT，并互为对冲。出场条件：当 |z_basis|<0.5，或持有满 24 小时，或 basis 反向突破 3.5σ 止损时出场。纯 carry 变体：当资金费率年化差>20% 时持有至差收敛于 5% 以下。",
   "data_needed": [
-    "Binance 永续合约 1h K 线：/fapi/v1/klines?symbol=BTCUSDT&interval=1h（同时下 ETHUSDT、SOLUSDT）",
-    "Binance 资金费率历史：/fapi/v1/fundingRate?symbol=BTCUSDT&limit=1000（8h 结算）",
-    "Binance 持仓量历史：/futures/data/openInterestHist?symbol=BTCUSDT&period=1h",
-    "Coinglass 或 CoinAnk 聚合爆仓数据 API（24h 全市场爆仓额，按币种聚合）",
-    "alternative.me Fear & Greed Index：https://api.alternative.me/fng/?limit=0&format=json",
-    "（交叉验证）Bybit v5 /v5/market/kline 与 /v5/market/funding/history"
+    "币安 USDⓈ-M 期货 API：/fapi/v1/exchangeInfo（筛选 USDC 结算新合约）、/fapi/v1/klines、/fapi/v1/premiumIndex、/fapi/v1/fundingRate（1h 频率）",
+    "Bybit/OKX 永续 API：XAUTUSDT、PAXGUSDT 的 mark price、funding rate、orderbook 深度",
+    "币安现货 API：PAXG/USDT，以及 XAUT/USDT 的 1h OHLCV（现货对照腿）",
+    "Glassnode/Coin Metrics 的稳定币 USDC 溢价与链上转账数据（用于监测保证金币种脱锚）",
+    "宏观/事件日历：日本央行议息、全球利率决议日期（FRED、央行官网），用于事件窗口分组回测"
   ],
-  "backtest_approach": "资产池：BTCUSDT、ETHUSDT、SOLUSDT 永续合约（Binance 为主，Bybit 做数据一致性复核）；时间窗口：2021-01-01 至 2026-12-17（覆盖 2021-05、2022-06、2022-11、2024-08、2025 多次爆仓级联事件）；频率：日频信号、1h 执行与持仓监控；无杠杆 1x 为基准，另跑 2x 敏感性；止损：单笔 -8% 或 1.5×ATR(14) 硬止损，最长持有 48h。样本量预计 30–80 次触发。评估指标：年化夏普（对 BTC buy&hold 做超额）、最大回撤、胜率、盈亏比、profit factor、单笔最大亏损、事件层面 bootstrap 置信区间、以及“随机同时长多头入场”安慰剂对照；再做阈值敏感性网格（liquidation_ratio 2/3/5 × F&G 20/30/40）确认不是单点过拟合。",
+  "backtest_approach": "资产池：币安 XAUUSDC/XAGUSDC（及芯片股永续）与 PAXG/USDT、XAUT/USDT 对照腿。时间窗口：主回测从新合约上市日 2026-12-18 起向前滚动 3 个月（每日增量更新），并先用 2024-2026 年黄金现货与 PAXG 现货之间的基差（同一套 z 分数公式）校准阈值与参数，以弥补新合约样本不足。频率：按 1 小时调仓，信号在 1h 收盘确认，并在下一 1h 开盘执行。成本与风控：单腿吃单 2bp、双腿共 4bp，并计入资金费率收益或支出；个股与金属永续与加密永续的相关性在入场前必须经验证为低相关；单笔止损为 basis 反向超过 3.5σ 或单腿亏损达到 1.5 倍 72 小时 ATR，组合单日最大敞口上限为 20% NAV。评估指标：年化夏普（目标>1.5）、最大回撤、胜率、平均持有小时数、换手率，以及按盘口深度 $10k/$100k 档估算的容量与滑点。",
   "supporting_sources": [
     {
-      "title": "Bitcoin rebounds back above $45,000 as 24-hour liquidations top $500 million",
-      "url": "https://www.theblock.co/news/markets/2026-12-17-bitcoin-rebounds-above-45000-24-hour-liquidations-top-500-million-455966",
-      "why": "直接给出今日触发样本：24h 爆仓超 5 亿美元、BTC 反弹 6.3% 回到 45.5K，是“爆仓额异常 + 24h 强反弹”条件的现实实例，也验证了 CoinGlass 类爆仓数据的可得性。"
+      "title": "Binance adds USDC-settled perpetuals for chip stocks, gold and silver",
+      "url": "https://www.theblock.co/news/markets/2026-12-18-binance-adding-usdc-settled-perpetuals-chip-stocks-precious-metals-456186",
+      "why": "直接给出可交易的新标的：USDC 结算的芯片股、黄金、白银永续，使做空溢价腿或做多对照腿成为可能，并界定了本策略的资产池与起点日期。"
     },
     {
-      "title": "Bitcoin Bounces But Fear Index Stays Low: Is a Double Bottom Forming?",
-      "url": "https://decrypt.co/385303/bitcoin-bounces-fear-index-double-bottom-forming",
-      "why": "提供情绪背离这一关键过滤条件：数周最佳单日反弹但恐慌指数仍在低位，正是本 alpha 的核心触发特征（价格涨、情绪仍恐慌）。"
+      "title": "Bank of Japan lifts rates to 31-year high as global tightening picks up",
+      "url": "https://www.coindesk.com/markets/2026/12/18/bank-of-japan-lift-rates-to-31-year-high-as-global-tightening-continues-bitcoin-barely-budges",
+      "why": "提供宏观风险事件变量：全球紧缩与日元走强会使加密保证金成本和风险偏好同时变化，回测需按利率决议前后窗口分组，检验基差套利在紧缩日是否失效。"
     },
     {
-      "title": "Bitcoin holds above $45K as tech stocks rally, ECB raises rates",
-      "url": "https://cointelegraph.com/news/bitcoin-reclaims-45k-tech-stocks-rally-ecb-raises-rates?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-      "why": "说明本次反弹发生在 ECB 加息与 5 日 10 亿美元 ETF 净流出的逆风下，体现“利空不跌、被迫抛售已出清”的机制，支撑反弹由杠杆出清而非消息驱动的假设。"
-    },
-    {
-      "title": "Bitcoin's scariest signal is here and it has a bullish history",
-      "url": "https://www.coindesk.com/daybook-us/2026/12/17/bitcoin-s-scariest-signal-is-here-and-it-has-a-bullish-history",
-      "why": "支持极端信号反转的历史有效性（该信号历史上偏看涨），佐证“极端位置 + 情绪崩溃”类反向因子值得作为 alpha 来源被系统化测试。"
+      "title": "Bitcoin Whale Moves $23 Million in BTC After 15 Years of Dormancy",
+      "url": "https://decrypt.co/385375/bitcoin-whale-moves-23-million-btc-15-years-dormancy",
+      "why": "说明加密原生大额持仓和熊市抛售压力依然存在；这类流向会放大了保证金与杠杆资金的利率波动，是本策略资金费率腿损益的重要外生风险来源。"
     }
   ],
   "risk_factors": [
-    "爆仓数据依赖第三方聚合（Coinglass/CoinAnk），历史口径与交易所原生强平数据不一致，可能存在前视偏差或重述风险",
-    "事件样本稀少（预计 30–80 次），统计显著性有限，阈值网格容易过拟合",
-    "2024–2026 市场结构变化（ETF 资金流、机构做市深度增加）可能削弱爆仓级联后的反转弹性，反弹可能只是死猫跳并二次探底",
-    "恐慌指数为日频且更新有时滞，极限恐慌下继续单边下跌（如 2022-11）会导致连续止损",
-    "资金费率与持仓量在该场景下可能已被抢跑，导致入场滑点显著高于回测假设"
+    "新合约上市初期盘口深度不足，双腿吃单滑点可能吃掉全部基差收益，容量极小",
+    "样本期仅数周，z 分数与阈值存在过拟合风险，现货代理的校准也可能失真",
+    "金属现货并非 7x24 交易，周末或休市时 mark price 与现货基差会跳空，导致假信号与强平",
+    "USDC 相对 USDT 脱锚或保证金币种强平机制差异，会造成双腿净敞口暴露",
+    "交易所可能调整资金费率规则、限额或下架合约，使资金费率收益随时消失"
   ],
   "confidence": "medium",
-  "confidence_reason": "机制清晰（强制平仓造成的流动性真空 + 情绪指标滞后），且今天正好出现了教科书式的触发实例；但事件型 alpha 样本量小、爆仓数据非官方原生，需要严格用 Bybit/Binance 独立数据与前视偏差检查来验证。",
-  "quick_start": "第一步：跑一条命令拉数据并搭事件表——用 curl \"https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=1h&limit=1500\" 与 \"https://fapi.binance.com/fapi/v1/fundingRate?symbol=BTCUSDT&limit=1000\"、\"https://api.alternative.me/fng/?limit=0&format=json\" 落盘为 DataFrame；再用 Coinglass/CoinAnk 免费 API 拉取 BTC 日频 24h 爆仓额序列；随后按 signal_logic 计算 liquidation_ratio 与 mom_24h，筛出所有历史触发日，画触发后 1/4/8/24/48h 的平均收益曲线和胜率，先看方向对不对再补网格搜索与对照组。",
+  "confidence_reason": "机制清晰，基差和资金费率可通过交易所 API 直接取得，双边对冲可测试；但标的刚上线、历史样本极短且盘口深度未知，容量与统计显著性有待验证。",
+  "quick_start": "第一步用 ccxt 或 shell 拉出币安 USDC 结算永续清单并取资金费率与标记价：curl -s 'https://fapi.binance.com/fapi/v1/exchangeInfo' | jq -r '.symbols[]|select(.symbol|endswith(\"USDC\"))|.symbol'，再对每个新合约循环 curl 'https://fapi.binance.com/fapi/v1/premiumIndex?symbol=XAUUSDC' 与 'https://fapi.binance.com/fapi/v1/fundingRate?symbol=XAUUSDC&limit=500'，同步拉 PAXGUSDT 的 klines/mark price，在 pandas 里计算 basis=(mark-现货)/现货 的 72 根 1h z 分数和年化资金费率差，先画出 z 曲线确认确实存在 >2σ 的偏移，再接入下单。",
   "model": "deepseek-reasoner",
-  "date": "2026-12-18",
-  "generated_at": "2026-12-18T02:09:51Z"
+  "date": "2026-12-19",
+  "generated_at": "2026-12-19T02:05:27Z"
 }
