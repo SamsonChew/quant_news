@@ -1,0 +1,47 @@
+{
+  "alpha_name": "空头强平挤压延续多头",
+  "hypothesis": "永续合约中的杠杆空头被集中强平后，被迫买盘会释放；但由于空头回补只完成了一部分，且资金费率尚未转正，散户与中性做市商仍在反向提供流动性，因此在 24–72 小时内，价格仍会延续上行趋势，形成可交易的动量延续。",
+  "signal_logic": "资产池：币安与 Bybit 的 BTCUSDT、ETHUSDT、SOLUSDT 永续合约。\n数据字段与计算：(1) 近 24 小时聚合空头强平名义额 L_short，取币安 WS forceOrder 流（强平单 side=BUY，即空头被强平）与 Coinglass 聚合强平历史，按币种汇总；(2) 该值相对滚动 180 日同分布计算分位数与 z-score；(3) 资金费率 fr（8h 结算）；(4) 未平仓量 OI 的 24 小时变化率；(5) 4h 与 24h 收益率。\n触发条件（每次评估前 1 小时收盘数据）：L_short 的 z-score ≥ 2 且 4h 收益 > +4% 且 fr < 0.02%/8h，同时 OI 较 24 小时前下降 ≥ 3%，以确认这是空头爆仓平仓，而不是新开多仓推动上涨；若 fr > 0.05%/8h 或 OI 创新高，则不触发。\n持仓：触发后在下一根 1h K 线收盘，以等权方式对三个币种做多，持仓 24–72 小时。\n离场：到 72 小时时间止损；8h 资金费率 > 0.08% 时，多头拥挤，平仓；滚动回撤 5% 时止损；同一币种在 72 小时内不重复开仓。",
+  "data_needed": [
+    "币安 USDⓈ-M 期货 K 线：GET fapi.binance.com/fapi/v1/klines（1h、4h）",
+    "币安期货资金费率与未平仓量：fapi/v1/fundingRate、fapi/v1/openInterest（openInterestHist）",
+    "币安实时强平流：wss://fstream.binance.com/ws/!forceOrder@arr（实时采集），历史回填用 Coinglass 聚合强平 API",
+    "Bybit v5 market 接口（kline、funding/history、open-interest）作为交叉验证与第二个交易所样本"
+  ],
+  "backtest_approach": "资产池：BTCUSDT、ETHUSDT、SOLUSDT 永续（币安为主，Bybit 做稳健性复现）。\n时间窗口：2021-01 至 2026-12（覆盖 2021-05、2022-06、2024-08 等多次强平潮）。\n频率：日频事件研究，要求事件不重叠（同一币种 72 小时冷却），1h K 线计算进出场。\n成本：单边 5bp 手续费 + 5bp 滑点，另加资金费率实际收支。\n评估指标：事件后 1、4、8、24、72 小时的平均累计异常收益（CAR）及 t 统计量、相对随机日基线胜率与超额收益、年化夏普、最大回撤、Calmar、多空对比（同时测试做空触发后的反转是否更弱），并按交易所、币种、牛市或熊市分段做分组检验。",
+  "supporting_sources": [
+    {
+      "title": "Bitcoin tops $47,000 after 6% jump as crypto rally wipes out $313 millon in BTC, ETH shorts",
+      "url": "https://www.coindesk.com/markets/2026/12/19/bitcoin-tops-usd47-000-in-6-jump-as-crypto-rally-wipes-out-usd313m-in-btc-eth-shorts",
+      "why": "直接给出触发样本：单日 6% 涨幅配合 3.13 亿美元 BTC/ETH 空头强平，正是该信号定义的空头挤压事件，可作为最新一次事件样本与参数校准点。"
+    },
+    {
+      "title": "Tether says it can put more money behind USDT after risky bitcoin, gold bets revive scrutiny",
+      "url": "https://www.coindesk.com/business/2026/12/19/tether-says-it-can-put-more-money-behind-usdt-after-risky-bitcoin-gold-bets-revive-scrutiny",
+      "why": "提示稳定币储备充足性问题可能触发流动性撤离，是强平挤压多头的尾部风险因子，用于设计止损与条件过滤（极端时禁用信号）。"
+    },
+    {
+      "title": "Gala Games hacker nets $4.5 million in exploit that researcher links to recent Fusionist attack",
+      "url": "https://www.theblock.co/news/defi/2026-12-19-gala-games-hacker-nets-4-5-million-in-exploit-that-researcher-links-to-recent-fusionist-attack-456215",
+      "why": "连续漏洞事件是风险回避型下跌的来源，与强平挤压信号存在时间重叠；用于分组检验：当事件窗口内出现黑客事件时，多头胜率是否显著下降。"
+    },
+    {
+      "title": "Bitcoin’s ‘Waystone’ quantum plan drops Tripwire, old BTC wallets move $92 million, and more",
+      "url": "https://www.theblock.co/newsletters/the-daily/2026-12-19-bitcoin-waystone-quantum-plan-drops-tripwireold-btc-wallets-move-92-million-more-crypto-news-456197",
+      "why": "旧钱包大额转移代表潜在供给冲击，是挤压行情中空头的论据；可作为“巨鲸链上净流入交易所”过滤条件，剔除上涨可能被大额抛售压制的样本。"
+    }
+  ],
+  "risk_factors": [
+    "强平数据存在缺口，并且使用交易所各自统计标准：币安 forceOrder 流只在 2021 年后才有，CSV 历史容易遗漏，Coinglass 聚合数据经过平滑处理，这些都会导致信号样本偏差",
+    "信号与已实现的 4h 涨幅高度共线，容易退化为普通追涨动量；若不加资金费率或 OI 过滤，超额收益可能因滑点而消失",
+    "事件集中在极端行情中，样本量少（每年约 5–15 次），且事件之间高度聚集，夏普估计不稳定，可能出现伪显著",
+    "若攻击者与巨鲸事件叠加，会引发风险回避，挤压行情可能在 72 小时窗口内直接反转，时间止损可能来不及生效",
+    "永续资金费率、监管以及流动性骤降时，交易成本会放大；在中小市值币种，5bp 滑点假设可能过于乐观"
+  ],
+  "confidence": "medium",
+  "confidence_reason": "挤压延续是文献与实盘均较稳健的动量效应，且币安强平、OI、资金费数据可得，但事件样本稀疏，且与普通动量高度重叠，仍需严格的分组检验与成本压力测试。",
+  "quick_start": "第一步：写一个采集脚本，订阅 wss://fstream.binance.com/ws/!forceOrder@arr，把每条强平记录按 {symbol, side, price, qty, ts} 写入 SQLite，同时每 5 分钟拉取 fapi/v1/openInterest 与 fapi/v1/premiumIndex；第二步：用 Coinglass 或币安历史数据接口回填 2021 年至今每日每币种的空头强平名义额，计算滚动 180 日 z-score；第三步：拉取 1h K 线与资金费率，用 pandas 构造事件表（z≥2 & 4h ret>4% & fr<0.02%），标注 1、4、8、24、72 小时后的收益，对 BTCUSDT、ETHUSDT、SOLUSDT 做首版事件研究，并打印相对全样本随机日基线的胜率差与 t 统计量。",
+  "model": "deepseek-reasoner",
+  "date": "2026-12-20",
+  "generated_at": "2026-12-20T01:45:10Z"
+}

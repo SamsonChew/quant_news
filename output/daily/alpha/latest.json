@@ -1,43 +1,47 @@
 {
-  "alpha_name": "USDC 贵金属永续基差套利",
-  "hypothesis": "币安新上线的 USDC 结算芯片股、黄金、白银永续由加密原生保证金资金主导，缺少传统商品做市商，追涨散户会把 mark price 和资金费率推高到偏离现货，对手盘正是这些用加密保证金做多 TradFi 敞口的动量散户；让两条腿的敞口相互对冲，就能吃到基差与资金费率回归的收益。",
-  "signal_logic": "数据字段：币安 USDC-M 永续（XAUUSDC、XAGUSDC 及芯片股永续）每小时 close、markPrice、lastFundingRate、premiumIndex；对照腿为 PAXG/USDT、XAUT/USDT 永续和现货（Bybit、OKX、币安），以及 LBMA/FRED 黄金现货。计算：basis_t=(mark_perp-mark_spot)/mark_spot；资金费率差 f_spread=funding_annualized_new − funding_annualized_proxy。触发条件：按 1 小时频率计算，当 basis 的 72 小时滚动 z 分数 |z_basis|>2 且同号 z_funding>1.5，并在下一根 1 小时 K 线开盘入场；方向为做空溢价偏高的一条腿，同时做多折价偏低的一条腿，两腿按 delta 中性配比，保证金币种分别用 USDC 和 USDT，并互为对冲。出场条件：当 |z_basis|<0.5，或持有满 24 小时，或 basis 反向突破 3.5σ 止损时出场。纯 carry 变体：当资金费率年化差>20% 时持有至差收敛于 5% 以下。",
+  "alpha_name": "空头强平挤压延续多头",
+  "hypothesis": "永续合约中的杠杆空头被集中强平后，被迫买盘会释放；但由于空头回补只完成了一部分，且资金费率尚未转正，散户与中性做市商仍在反向提供流动性，因此在 24–72 小时内，价格仍会延续上行趋势，形成可交易的动量延续。",
+  "signal_logic": "资产池：币安与 Bybit 的 BTCUSDT、ETHUSDT、SOLUSDT 永续合约。\n数据字段与计算：(1) 近 24 小时聚合空头强平名义额 L_short，取币安 WS forceOrder 流（强平单 side=BUY，即空头被强平）与 Coinglass 聚合强平历史，按币种汇总；(2) 该值相对滚动 180 日同分布计算分位数与 z-score；(3) 资金费率 fr（8h 结算）；(4) 未平仓量 OI 的 24 小时变化率；(5) 4h 与 24h 收益率。\n触发条件（每次评估前 1 小时收盘数据）：L_short 的 z-score ≥ 2 且 4h 收益 > +4% 且 fr < 0.02%/8h，同时 OI 较 24 小时前下降 ≥ 3%，以确认这是空头爆仓平仓，而不是新开多仓推动上涨；若 fr > 0.05%/8h 或 OI 创新高，则不触发。\n持仓：触发后在下一根 1h K 线收盘，以等权方式对三个币种做多，持仓 24–72 小时。\n离场：到 72 小时时间止损；8h 资金费率 > 0.08% 时，多头拥挤，平仓；滚动回撤 5% 时止损；同一币种在 72 小时内不重复开仓。",
   "data_needed": [
-    "币安 USDⓈ-M 期货 API：/fapi/v1/exchangeInfo（筛选 USDC 结算新合约）、/fapi/v1/klines、/fapi/v1/premiumIndex、/fapi/v1/fundingRate（1h 频率）",
-    "Bybit/OKX 永续 API：XAUTUSDT、PAXGUSDT 的 mark price、funding rate、orderbook 深度",
-    "币安现货 API：PAXG/USDT，以及 XAUT/USDT 的 1h OHLCV（现货对照腿）",
-    "Glassnode/Coin Metrics 的稳定币 USDC 溢价与链上转账数据（用于监测保证金币种脱锚）",
-    "宏观/事件日历：日本央行议息、全球利率决议日期（FRED、央行官网），用于事件窗口分组回测"
+    "币安 USDⓈ-M 期货 K 线：GET fapi.binance.com/fapi/v1/klines（1h、4h）",
+    "币安期货资金费率与未平仓量：fapi/v1/fundingRate、fapi/v1/openInterest（openInterestHist）",
+    "币安实时强平流：wss://fstream.binance.com/ws/!forceOrder@arr（实时采集），历史回填用 Coinglass 聚合强平 API",
+    "Bybit v5 market 接口（kline、funding/history、open-interest）作为交叉验证与第二个交易所样本"
   ],
-  "backtest_approach": "资产池：币安 XAUUSDC/XAGUSDC（及芯片股永续）与 PAXG/USDT、XAUT/USDT 对照腿。时间窗口：主回测从新合约上市日 2026-12-18 起向前滚动 3 个月（每日增量更新），并先用 2024-2026 年黄金现货与 PAXG 现货之间的基差（同一套 z 分数公式）校准阈值与参数，以弥补新合约样本不足。频率：按 1 小时调仓，信号在 1h 收盘确认，并在下一 1h 开盘执行。成本与风控：单腿吃单 2bp、双腿共 4bp，并计入资金费率收益或支出；个股与金属永续与加密永续的相关性在入场前必须经验证为低相关；单笔止损为 basis 反向超过 3.5σ 或单腿亏损达到 1.5 倍 72 小时 ATR，组合单日最大敞口上限为 20% NAV。评估指标：年化夏普（目标>1.5）、最大回撤、胜率、平均持有小时数、换手率，以及按盘口深度 $10k/$100k 档估算的容量与滑点。",
+  "backtest_approach": "资产池：BTCUSDT、ETHUSDT、SOLUSDT 永续（币安为主，Bybit 做稳健性复现）。\n时间窗口：2021-01 至 2026-12（覆盖 2021-05、2022-06、2024-08 等多次强平潮）。\n频率：日频事件研究，要求事件不重叠（同一币种 72 小时冷却），1h K 线计算进出场。\n成本：单边 5bp 手续费 + 5bp 滑点，另加资金费率实际收支。\n评估指标：事件后 1、4、8、24、72 小时的平均累计异常收益（CAR）及 t 统计量、相对随机日基线胜率与超额收益、年化夏普、最大回撤、Calmar、多空对比（同时测试做空触发后的反转是否更弱），并按交易所、币种、牛市或熊市分段做分组检验。",
   "supporting_sources": [
     {
-      "title": "Binance adds USDC-settled perpetuals for chip stocks, gold and silver",
-      "url": "https://www.theblock.co/news/markets/2026-12-18-binance-adding-usdc-settled-perpetuals-chip-stocks-precious-metals-456186",
-      "why": "直接给出可交易的新标的：USDC 结算的芯片股、黄金、白银永续，使做空溢价腿或做多对照腿成为可能，并界定了本策略的资产池与起点日期。"
+      "title": "Bitcoin tops $47,000 after 6% jump as crypto rally wipes out $313 millon in BTC, ETH shorts",
+      "url": "https://www.coindesk.com/markets/2026/12/19/bitcoin-tops-usd47-000-in-6-jump-as-crypto-rally-wipes-out-usd313m-in-btc-eth-shorts",
+      "why": "直接给出触发样本：单日 6% 涨幅配合 3.13 亿美元 BTC/ETH 空头强平，正是该信号定义的空头挤压事件，可作为最新一次事件样本与参数校准点。"
     },
     {
-      "title": "Bank of Japan lifts rates to 31-year high as global tightening picks up",
-      "url": "https://www.coindesk.com/markets/2026/12/18/bank-of-japan-lift-rates-to-31-year-high-as-global-tightening-continues-bitcoin-barely-budges",
-      "why": "提供宏观风险事件变量：全球紧缩与日元走强会使加密保证金成本和风险偏好同时变化，回测需按利率决议前后窗口分组，检验基差套利在紧缩日是否失效。"
+      "title": "Tether says it can put more money behind USDT after risky bitcoin, gold bets revive scrutiny",
+      "url": "https://www.coindesk.com/business/2026/12/19/tether-says-it-can-put-more-money-behind-usdt-after-risky-bitcoin-gold-bets-revive-scrutiny",
+      "why": "提示稳定币储备充足性问题可能触发流动性撤离，是强平挤压多头的尾部风险因子，用于设计止损与条件过滤（极端时禁用信号）。"
     },
     {
-      "title": "Bitcoin Whale Moves $23 Million in BTC After 15 Years of Dormancy",
-      "url": "https://decrypt.co/385375/bitcoin-whale-moves-23-million-btc-15-years-dormancy",
-      "why": "说明加密原生大额持仓和熊市抛售压力依然存在；这类流向会放大了保证金与杠杆资金的利率波动，是本策略资金费率腿损益的重要外生风险来源。"
+      "title": "Gala Games hacker nets $4.5 million in exploit that researcher links to recent Fusionist attack",
+      "url": "https://www.theblock.co/news/defi/2026-12-19-gala-games-hacker-nets-4-5-million-in-exploit-that-researcher-links-to-recent-fusionist-attack-456215",
+      "why": "连续漏洞事件是风险回避型下跌的来源，与强平挤压信号存在时间重叠；用于分组检验：当事件窗口内出现黑客事件时，多头胜率是否显著下降。"
+    },
+    {
+      "title": "Bitcoin’s ‘Waystone’ quantum plan drops Tripwire, old BTC wallets move $92 million, and more",
+      "url": "https://www.theblock.co/newsletters/the-daily/2026-12-19-bitcoin-waystone-quantum-plan-drops-tripwireold-btc-wallets-move-92-million-more-crypto-news-456197",
+      "why": "旧钱包大额转移代表潜在供给冲击，是挤压行情中空头的论据；可作为“巨鲸链上净流入交易所”过滤条件，剔除上涨可能被大额抛售压制的样本。"
     }
   ],
   "risk_factors": [
-    "新合约上市初期盘口深度不足，双腿吃单滑点可能吃掉全部基差收益，容量极小",
-    "样本期仅数周，z 分数与阈值存在过拟合风险，现货代理的校准也可能失真",
-    "金属现货并非 7x24 交易，周末或休市时 mark price 与现货基差会跳空，导致假信号与强平",
-    "USDC 相对 USDT 脱锚或保证金币种强平机制差异，会造成双腿净敞口暴露",
-    "交易所可能调整资金费率规则、限额或下架合约，使资金费率收益随时消失"
+    "强平数据存在缺口，并且使用交易所各自统计标准：币安 forceOrder 流只在 2021 年后才有，CSV 历史容易遗漏，Coinglass 聚合数据经过平滑处理，这些都会导致信号样本偏差",
+    "信号与已实现的 4h 涨幅高度共线，容易退化为普通追涨动量；若不加资金费率或 OI 过滤，超额收益可能因滑点而消失",
+    "事件集中在极端行情中，样本量少（每年约 5–15 次），且事件之间高度聚集，夏普估计不稳定，可能出现伪显著",
+    "若攻击者与巨鲸事件叠加，会引发风险回避，挤压行情可能在 72 小时窗口内直接反转，时间止损可能来不及生效",
+    "永续资金费率、监管以及流动性骤降时，交易成本会放大；在中小市值币种，5bp 滑点假设可能过于乐观"
   ],
   "confidence": "medium",
-  "confidence_reason": "机制清晰，基差和资金费率可通过交易所 API 直接取得，双边对冲可测试；但标的刚上线、历史样本极短且盘口深度未知，容量与统计显著性有待验证。",
-  "quick_start": "第一步用 ccxt 或 shell 拉出币安 USDC 结算永续清单并取资金费率与标记价：curl -s 'https://fapi.binance.com/fapi/v1/exchangeInfo' | jq -r '.symbols[]|select(.symbol|endswith(\"USDC\"))|.symbol'，再对每个新合约循环 curl 'https://fapi.binance.com/fapi/v1/premiumIndex?symbol=XAUUSDC' 与 'https://fapi.binance.com/fapi/v1/fundingRate?symbol=XAUUSDC&limit=500'，同步拉 PAXGUSDT 的 klines/mark price，在 pandas 里计算 basis=(mark-现货)/现货 的 72 根 1h z 分数和年化资金费率差，先画出 z 曲线确认确实存在 >2σ 的偏移，再接入下单。",
+  "confidence_reason": "挤压延续是文献与实盘均较稳健的动量效应，且币安强平、OI、资金费数据可得，但事件样本稀疏，且与普通动量高度重叠，仍需严格的分组检验与成本压力测试。",
+  "quick_start": "第一步：写一个采集脚本，订阅 wss://fstream.binance.com/ws/!forceOrder@arr，把每条强平记录按 {symbol, side, price, qty, ts} 写入 SQLite，同时每 5 分钟拉取 fapi/v1/openInterest 与 fapi/v1/premiumIndex；第二步：用 Coinglass 或币安历史数据接口回填 2021 年至今每日每币种的空头强平名义额，计算滚动 180 日 z-score；第三步：拉取 1h K 线与资金费率，用 pandas 构造事件表（z≥2 & 4h ret>4% & fr<0.02%），标注 1、4、8、24、72 小时后的收益，对 BTCUSDT、ETHUSDT、SOLUSDT 做首版事件研究，并打印相对全样本随机日基线的胜率差与 t 统计量。",
   "model": "deepseek-reasoner",
-  "date": "2026-12-19",
-  "generated_at": "2026-12-19T02:05:27Z"
+  "date": "2026-12-20",
+  "generated_at": "2026-12-20T01:45:10Z"
 }
