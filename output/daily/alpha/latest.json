@@ -1,47 +1,41 @@
 {
-  "alpha_name": "空头强平挤压延续多头",
-  "hypothesis": "永续合约中的杠杆空头被集中强平后，被迫买盘会释放；但由于空头回补只完成了一部分，且资金费率尚未转正，散户与中性做市商仍在反向提供流动性，因此在 24–72 小时内，价格仍会延续上行趋势，形成可交易的动量延续。",
-  "signal_logic": "资产池：币安与 Bybit 的 BTCUSDT、ETHUSDT、SOLUSDT 永续合约。\n数据字段与计算：(1) 近 24 小时聚合空头强平名义额 L_short，取币安 WS forceOrder 流（强平单 side=BUY，即空头被强平）与 Coinglass 聚合强平历史，按币种汇总；(2) 该值相对滚动 180 日同分布计算分位数与 z-score；(3) 资金费率 fr（8h 结算）；(4) 未平仓量 OI 的 24 小时变化率；(5) 4h 与 24h 收益率。\n触发条件（每次评估前 1 小时收盘数据）：L_short 的 z-score ≥ 2 且 4h 收益 > +4% 且 fr < 0.02%/8h，同时 OI 较 24 小时前下降 ≥ 3%，以确认这是空头爆仓平仓，而不是新开多仓推动上涨；若 fr > 0.05%/8h 或 OI 创新高，则不触发。\n持仓：触发后在下一根 1h K 线收盘，以等权方式对三个币种做多，持仓 24–72 小时。\n离场：到 72 小时时间止损；8h 资金费率 > 0.08% 时，多头拥挤，平仓；滚动回撤 5% 时止损；同一币种在 72 小时内不重复开仓。",
+  "alpha_name": "跨链桥增发漏洞事件做空",
+  "hypothesis": "跨链桥被零成本增发/掏空后，协议代币持有者与做市商会在数小时内重估偿付能力并抛售，而散户追高反弹成为对手盘；被冻结、追回比例上升只影响黑客资金流通速度，不影响市场对协议代币的即时再定价，因此新闻确认后仍有惯性下跌。",
+  "signal_logic": "数据字段：(1) 事件触发字段——Chainalysis/PeckShield/CertiK 事件流与 DeFiLlama /hacks 接口的 incident_time、loss_usd、protocol、chain；DeFi 侧异常 mint/burn 事件（Etherscan 日志、Dune 查询 bridge contract 的 mint 数量）；(2) 交易字段——Binance/Bybit USDT 永续的 5m/1h K 线、fundingRate、openInterest。计算方式：以首条主流媒体或安全机构公布的时间戳为 T0；计算损失额占协议 TVL 比例 r=loss_usd/TVL，并计算事件前 24h 的成交额与 OI 是否满足流动性门槛。触发条件：T0 后 5–30 分钟内确认损失金额 ≥ 1M USD，或损失额/TVL ≥ 0.5%，且该协议代币存在永续合约、24h 成交额 ≥ 5M USD、且当前 8h 资金费 > -0.05%（避免已极度拥挤的空头）。持仓方向：做空该协议代币永续，名义规模按 r 分档（r<5% 用 0.5x 基准仓，5%–30% 用 1x，>30% 用 1.5x），并用等名义 BTC 永续多头对冲 beta；持有 24–48 小时，或当资金费跌破 -0.10%/8h、或价格从入场反弹 +8% 时止损。补充信号：若同周内出现 ≥2 起同类跨链桥增发事件（扎堆爆发），将空头篮子扩展为等权做空近期 TVL 排名前 10 的非审计桥/DEX 代币，并以空头篮子对 ETH 做对冲。",
   "data_needed": [
-    "币安 USDⓈ-M 期货 K 线：GET fapi.binance.com/fapi/v1/klines（1h、4h）",
-    "币安期货资金费率与未平仓量：fapi/v1/fundingRate、fapi/v1/openInterest（openInterestHist）",
-    "币安实时强平流：wss://fstream.binance.com/ws/!forceOrder@arr（实时采集），历史回填用 Coinglass 聚合强平 API",
-    "Bybit v5 market 接口（kline、funding/history、open-interest）作为交叉验证与第二个交易所样本"
+    "DeFiLlama /hacks API（https://api.llama.fi/hacks，含 date、amount、name）与 PeckShield/CertiK/Chainalysis 事件 RSS 作为 T0 时间戳",
+    "Binance REST（/api/v3/klines、/fapi/v1/fundingRate、/fapi/v1/openInterest）与 Bybit v5 market 接口的永续 5m/1h K 线、资金费、持仓量",
+    "CoinGecko /coins/list 与 /contract 接口做代币—交易所合约符号映射；DeFiLlama /protocol/{slug} 取事件前 TVL",
+    "链上数据：Etherscan/Arbiscan bridge 合约的 mint/burn 日志，Dune 查询异常增发（用于比新闻更早 1–15 分钟的领先触发）"
   ],
-  "backtest_approach": "资产池：BTCUSDT、ETHUSDT、SOLUSDT 永续（币安为主，Bybit 做稳健性复现）。\n时间窗口：2021-01 至 2026-12（覆盖 2021-05、2022-06、2024-08 等多次强平潮）。\n频率：日频事件研究，要求事件不重叠（同一币种 72 小时冷却），1h K 线计算进出场。\n成本：单边 5bp 手续费 + 5bp 滑点，另加资金费率实际收支。\n评估指标：事件后 1、4、8、24、72 小时的平均累计异常收益（CAR）及 t 统计量、相对随机日基线胜率与超额收益、年化夏普、最大回撤、Calmar、多空对比（同时测试做空触发后的反转是否更弱），并按交易所、币种、牛市或熊市分段做分组检验。",
+  "backtest_approach": "资产池：2021-01 至 2026-12 期间所有被公开披露的跨链桥/DEX 掏空与增发类事件（目标 ≥60 个事件），仅保留事件前 30 天在 Binance/Bybit 有 USDT 永续、日均成交额 ≥5M USD 的协议代币（预计 n≈40–60）。时间窗口：事件研究法，事件窗 [-1 天, +7 天]，以 T0 后首个 5m 可成交价为入场。频率：事件驱动，非固定频率（每年 8–15 个信号）。对冲与风控：等名义 BTC 永续对冲、单笔止损 +8%（价格）、时间止损 48h，单事件最大仓位 2% 账户净值，同时最多持有 3 个并发事件。交易成本：滑点 10bp + 双边手续费 8bp + 持有期资金费。评估指标：入场后 24h/48h 的累计异常收益 CAR（市场中性后）、IC/命中率、年化夏普、最大回撤、按贡献最大的前 5 事件剔除后的稳健性、分链（Ethereum/Arbitrum/BSC）与分损失档位的子样本表现。",
   "supporting_sources": [
     {
-      "title": "Bitcoin tops $47,000 after 6% jump as crypto rally wipes out $313 millon in BTC, ETH shorts",
-      "url": "https://www.coindesk.com/markets/2026/12/19/bitcoin-tops-usd47-000-in-6-jump-as-crypto-rally-wipes-out-usd313m-in-btc-eth-shorts",
-      "why": "直接给出触发样本：单日 6% 涨幅配合 3.13 亿美元 BTC/ETH 空头强平，正是该信号定义的空头挤压事件，可作为最新一次事件样本与参数校准点。"
+      "title": "Attacker mints two septillion fake DOGE on doge.gay bridge, walks off with $5 million",
+      "url": "https://www.theblock.co/news/defi/2026-12-20-attacker-mints-two-septillion-fake-doge-on-doge-gay-bridge-walks-off-with-5-million-456245",
+      "why": "直接给出一次典型的桥零成本增发并被套现 500 万美元的案例，并指出同类漏洞『再度集中爆发』，是该事件驱动做空信号的核心样本与扎堆触发条件的依据。"
     },
     {
-      "title": "Tether says it can put more money behind USDT after risky bitcoin, gold bets revive scrutiny",
-      "url": "https://www.coindesk.com/business/2026/12/19/tether-says-it-can-put-more-money-behind-usdt-after-risky-bitcoin-gold-bets-revive-scrutiny",
-      "why": "提示稳定币储备充足性问题可能触发流动性撤离，是强平挤压多头的尾部风险因子，用于设计止损与条件过滤（极端时禁用信号）。"
+      "title": "North Korea Can Drain a Crypto Exchange in Minutes. Cashing Out Still Takes Months",
+      "url": "https://decrypt.co/385402/north-korea-drain-crypto-exchange-minutes-cashing-takes-months",
+      "why": "Chainalysis 说明被盗资金转移只需数分钟、但交易所加速冻结使截留比例创新高，支持『偿付能力与信息冲击发生在小时级别、而不是资金流回收级别』的机制假设，也支持 T0 后 5–30 分钟内的快速入场窗口。"
     },
     {
-      "title": "Gala Games hacker nets $4.5 million in exploit that researcher links to recent Fusionist attack",
-      "url": "https://www.theblock.co/news/defi/2026-12-19-gala-games-hacker-nets-4-5-million-in-exploit-that-researcher-links-to-recent-fusionist-attack-456215",
-      "why": "连续漏洞事件是风险回避型下跌的来源，与强平挤压信号存在时间重叠；用于分组检验：当事件窗口内出现黑客事件时，多头胜率是否显著下降。"
-    },
-    {
-      "title": "Bitcoin’s ‘Waystone’ quantum plan drops Tripwire, old BTC wallets move $92 million, and more",
-      "url": "https://www.theblock.co/newsletters/the-daily/2026-12-19-bitcoin-waystone-quantum-plan-drops-tripwireold-btc-wallets-move-92-million-more-crypto-news-456197",
-      "why": "旧钱包大额转移代表潜在供给冲击，是挤压行情中空头的论据；可作为“巨鲸链上净流入交易所”过滤条件，剔除上涨可能被大额抛售压制的样本。"
+      "title": "Hodler’s Digest 2026: AI apocalypse, Bitcoin cycle vindicated, Trump trumps everything",
+      "url": "https://cointelegraph.com/magazine/hodlers-digest-2026-ai-apocalypse-bitcoin-cycle-vindicated-trump-trumps-everything",
+      "why": "年度回顾确认 2026 年叙事与行情高度事件驱动，说明安全事件类冲击容易在周期牛熊中产生可重复的注意力抛售，回测需覆盖多种市场状态。"
     }
   ],
   "risk_factors": [
-    "强平数据存在缺口，并且使用交易所各自统计标准：币安 forceOrder 流只在 2021 年后才有，CSV 历史容易遗漏，Coinglass 聚合数据经过平滑处理，这些都会导致信号样本偏差",
-    "信号与已实现的 4h 涨幅高度共线，容易退化为普通追涨动量；若不加资金费率或 OI 过滤，超额收益可能因滑点而消失",
-    "事件集中在极端行情中，样本量少（每年约 5–15 次），且事件之间高度聚集，夏普估计不稳定，可能出现伪显著",
-    "若攻击者与巨鲸事件叠加，会引发风险回避，挤压行情可能在 72 小时窗口内直接反转，时间止损可能来不及生效",
-    "永续资金费率、监管以及流动性骤降时，交易成本会放大；在中小市值币种，5bp 滑点假设可能过于乐观"
+    "事件头寸流动性差：被攻击协议代币常出现盘口消失、成交量骤降，回测成交价与实际滑点偏离大，做空还面临借币/资金费成本骤升",
+    "多数被攻击桥无永续合约覆盖，样本选择偏差可能使可交易子样本偏向大市值协议，收益显著弱于小市值样本",
+    "法律与交易所风控：极端行情下交易所可能对相关合约降杠杆、下架或暂停平仓，导致回测中 +8% 止损不可执行",
+    "信息时效性：社交媒体传言与真实事件的 T0 难以精确区分，若以新闻时间戳入场可能已计入大部分跌幅，需要链上 mint 日志做领先验证"
   ],
   "confidence": "medium",
-  "confidence_reason": "挤压延续是文献与实盘均较稳健的动量效应，且币安强平、OI、资金费数据可得，但事件样本稀疏，且与普通动量高度重叠，仍需严格的分组检验与成本压力测试。",
-  "quick_start": "第一步：写一个采集脚本，订阅 wss://fstream.binance.com/ws/!forceOrder@arr，把每条强平记录按 {symbol, side, price, qty, ts} 写入 SQLite，同时每 5 分钟拉取 fapi/v1/openInterest 与 fapi/v1/premiumIndex；第二步：用 Coinglass 或币安历史数据接口回填 2021 年至今每日每币种的空头强平名义额，计算滚动 180 日 z-score；第三步：拉取 1h K 线与资金费率，用 pandas 构造事件表（z≥2 & 4h ret>4% & fr<0.02%），标注 1、4、8、24、72 小时后的收益，对 BTCUSDT、ETHUSDT、SOLUSDT 做首版事件研究，并打印相对全样本随机日基线的胜率差与 t 统计量。",
+  "confidence_reason": "机制清晰且 2026 年已有连续同类事件样本支撑，但可交易标的受限、事件时间戳与滑点难以在历史数据中精确还原，故为中等信心。",
+  "quick_start": "第一步：拉取事件清单并映射合约——`requests.get('https://api.llama.fi/hacks').json()`，筛 `amount>=1e6` 与 2021 年后记录，得到 (date, name, amount)；再用 CoinGecko `/search?query={name}` 映射到 Binance 合约符号，保留 `/fapi/v1/klines?interval=5m` 可拉到数据的标的，形成事件表（约 40–60 行）。第二步：对每个事件，用 `startTime=T0-86400000, endTime=T0+7*86400000` 拉 5m K 线并同时拉 BTCUSDT 5m K 线，计算事件窗 CAR(24h/48h) 并以 BTC beta 对冲，画平均 CAR 曲线验证方向；第三步再加资金费与 8%+10bp 成本做净值曲线。",
   "model": "deepseek-reasoner",
-  "date": "2026-12-20",
-  "generated_at": "2026-12-20T01:45:10Z"
+  "date": "2026-12-21",
+  "generated_at": "2026-12-21T01:55:40Z"
 }
