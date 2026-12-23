@@ -1,52 +1,42 @@
 {
-  "alpha_name": "叙事因子多空轮动",
-  "hypothesis": "熊市里资金只剩'现金流/主题确定性'可买（回购、AI 算力、隐私），投机型山寨被持续抛售；对手盘是仍按旧叙事追高 beta、不做区分的散户与被动山寨指数资金。",
-  "signal_logic": "资产池：币安 USDT 永续合约中 30 日成交额前 100，剔除 BTC/ETH/稳定币/包装币。因子构建：每月 1 号冻结标签（回购：协议/基金会有公开的回购地址与链上执行记录，用 Dune/Etherscan 抓取近 30 日实际回购笔数>0；AI：官方定位为 AI 算力/Agent/去中心化训练的 token；隐私：隐私币与隐私基础设施），标签只使用当日已公开信息避免前视。每 7 天（周一 00:00 UTC）再平衡：计算各币 7 日收益、7 日均资金费率、30 日已实现波动；多头篮子=标签得分=1 且 7 日均资金费率处于自身 30 日分位<60% 的前 3 个币（等权）；空头篮子=无任何标签、7 日相对中位数收益最差且资金费率仍为正的 8 个币（等权）。触发条件：仅当叙事多空篮子 7 日收益差 >0 且市场整体 20 日实现波动低于 90 日 70% 分位时建仓，否则空仓。持仓方向：多叙事、空投机山寨，beta 中性配额（多空名义金额按 1:1，组合 BTC beta 用过去 30 日回归残差化）。",
+  "alpha_name": "链上永续休市溢价回归",
+  "hypothesis": "传统即期市场（COMEX 黄金、ECB 欧元/日元定盘价）休市时，链上永续没有权威现货价可锚定，做市商为规避消息风险而拉宽报价，导致零售和追涨资金以 2–6 倍的溢价成交；当外部市场重新开盘后，价格会向外部即期报价回归，因此对手盘是休市期间被迫交易的流动性需求方。",
+  "signal_logic": "数据字段：链上永续 DEX（Hyperliquid/Ostium/gTrade）的小时级 mark price（标记价）、mid price、funding rate、成交量；外部即期基准为 COMEX 黄金近月结算价，以及 ECB 欧元/日元日度定盘价（周末沿用上周五收盘价）。计算：premium_t = (mark_t − last_external_close)/last_external_close（基点）；定义休市窗口为周五 17:00 ET 至周日 18:00 ET，以及外部现货市场每日闭市时段。触发条件（以小时 bar 收盘判定）：在休市窗口内，若 |premium_t| > max(该品种过去 30 天滚动 premium 绝对中位数的 3 倍, 阈值)，其中 FX 类阈值为 5bp、黄金类阈值为 12bp；并且 funding rate 与 premium 同号，则开仓；premium>0 做空永续，premium<0 做多永续，首次触发时按信号强度分配仓位权重。平仓：premium 回归到 ±1.5bp 以内、外部市场开盘后 30 分钟、或持仓达到 12 小时（先到者为准）。只在流动性最好的 1–2 个合约上开仓，单合约仓位上限 20%。",
   "data_needed": [
-    "币安 Futures API：/fapi/v1/klines（1d/1h OHLCV）与 /fapi/v1/fundingRate、/fapi/v1/ticker/24hr（成交额筛选）",
-    "CoinGecko /categories 与项目文档元数据，用于 AI、隐私标签的月初快照",
-    "Dune Analytics 或 Etherscan API：协议回购地址的链上回购交易笔数与金额",
-    "CoinGlass 或币安接口：山寨永续的聚合资金费率与未平仓量，用于拥挤度过滤"
+    "链上永续 DEX 行情 API：Hyperliquid / Ostium / gTrade 的 mark price、mid、funding rate、成交量（小时级，2019/2022 至今）",
+    "外部即期基准：COMEX 黄金期货结算价（CME 数据或 Yahoo/FRED 代理）+ ECB 欧元/日元日度定盘价 + 各交易所休市日历",
+    "Bybit/Binance 的 XAUUSDT、EURUSDT 永续与现货价格，作为交叉验证与可交易对冲腿",
+    "链上交易记录（可选）：论文中使用的 736 万笔日元/欧元/黄金永续成交样本，用于校准休市时段成交溢价分布与滑点假设",
+    "各品种资金费率历史（dYdX/Bybit/Hyperliquid），用于检验持仓期间 carry PnL 与拥挤度过滤"
   ],
-  "backtest_approach": "资产池为上述前 100 永续；回测区间 2025-01-01 至 2026-12-21（含 2026 熊市样本），周频再平衡，成本假设单边 5bp 手续费+5bp 滑点；止损：单腿 8% 反向波动平仓，篮子层面回撤 12% 平仓；评估指标：年化夏普、最大回撤、分年度与分市况（BTC 20 日收益正/负）收益拆解、周换手率、多空两侧收益归因，基准对比 BTC 与等权山寨中位数；并做 6 个月滚动 walk-forward 检验标签冻结时点是否可复现。",
+  "backtest_approach": "资产池：链上黄金、欧元、日元永续（优先 Hyperliquid/Ostium 有最丰富历史和最深盘口的 3–5 个合约），可用 Bybit XAUUSDT、EURUSDT 永续作为对照组。时间窗口：2023-01 至 2026-12（含多个周末与节假日，休市窗口样本数 >400），使用小时 bar 并保留事件时间戳，以确保没有前视偏差（外部基准仅使用当时已发布的定盘价和收盘价）。频率：小时级信号判定，持仓周期中位数约 2–6 小时，事件驱动。成本假设：按 2–4bp 单边滑点，并使用休市窗口实测成交溢价作为额外的保守缓冲；含 funding。止损：单笔按 premium 相对触发值再扩大 50% 止损，组合层面设置 max drawdown 熔断。评估指标：净夏普（年化）、最大回撤、单笔平均 bp 收益与胜率、按休市类型（周末/每日闭市/节假日）分层的收益归因，并与“随机时段同规模交易”基准对照，做 placebo 检验。",
   "supporting_sources": [
     {
-      "title": "Top 10 Best-Performing Crypto Assets of 2026",
-      "url": "https://decrypt.co/385515/top-10-best-performing-crypto-assets-2026",
-      "why": "给出 2026 年 BTC 腰斩、中位数代币跌 65%、仅回购/AI/隐私三类叙事正收益的结构性事实，是多空分层的核心依据"
+      "title": "Engineered Price Integration and Locally Formed Trading: Evidence from Onchain Perpetuals",
+      "url": "http://arxiv.org/abs/2612.34649v2",
+      "why": "直接给出核心证据：736 万笔链上日元/欧元/黄金永续成交，外部即期开市时溢价中位数为 2.2/4.3/5.4bp，休市期间偏离上次外部报价扩大 2–6 倍，给出了信号阈值与效应量级依据"
     },
     {
-      "title": "Coinbase CEO Brian Armstrong Says Most Crypto Tokens Were 'Noise and Speculation'",
-      "url": "https://decrypt.co/385557/coinbase-ceo-brian-armstrong-says-most-crypto-tokens-were-noise-and-speculation",
-      "why": "明确指出投机型代币叙事终结、资金集中到 BTC/稳定币/DeFi/AI，支持'空投机山寨'腿的存在性"
+      "title": "Circle bets on booming crypto-style trading of stocks, oil with $300 million Variational deal",
+      "url": "https://www.coindesk.com/business/2026/12/22/circle-bets-on-booming-crypto-style-trading-of-stocks-oil-with-usd300-million-variational-deal",
+      "why": "说明全天候（股市和大宗商品）链上衍生品正在快速扩张，并带来资金与交易量，这会持续为“休市期间缺乏权威现货锚定”创造溢价机会"
     },
     {
-      "title": "Coinbase CEO says crypto’s speculative token era is over. Industry leaders largely agree.",
-      "url": "https://www.coindesk.com/markets/2026/12/21/coinbase-ceo-says-crypto-s-speculative-token-era-is-over-industry-leaders-largely-agree",
-      "why": "行业共识转向真实金融产品，说明资金流向的持续性来自结构而非单日事件，降低信号衰减担忧"
-    },
-    {
-      "title": "Bitmine reaches 5% of Ether supply despite $11B in paper losses",
-      "url": "https://cointelegraph.com/news/bitmine-reaches-5-ether-supply-despite-11b-paper-losses?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-      "why": "展示持续性金库买入（76 周连续）作为可跟踪的需求流，为回购/金库类标签提供链上可验证数据"
-    },
-    {
-      "title": "Strategy buys 1,500 BTC, lifting bitcoin treasury holdings to 855,000 as Strive adds 40 more",
-      "url": "https://www.theblock.co/news/markets/2026-12-21-strategy-buys-1500-bitcoin-855000-btc-strive-bitmine-456324",
-      "why": "披露式金库买入（均价 $45,551）是可定时的需求事件，支持把'确定性买盘'作为多头因子成分"
+      "title": "How can I test whether order-flow signals cause late entries in ES and NQ futures without look-ahead bias?",
+      "url": "https://quant.stackexchange.com/questions/87995/how-can-i-test-whether-order-flow-signals-cause-late-entries-in-es-and-nq-futures",
+      "why": "提供了无前视偏差的检验方法论清单（时间戳对齐、前向收益与成交价格口径），可直接用于本策略的休市窗口信号与成交价对齐测试"
     }
   ],
   "risk_factors": [
-    "叙事标签由人工打标，存在事后归类的前视偏差与主观性，需用月初快照+第三方文档严格冻结",
-    "2026 熊市中空头腿可能贡献几乎全部收益，剔除空头后多头 alpha 可能不显著",
-    "小市值永续流动性与资金费率成本高，频繁再平衡会侵蚀收益",
-    "回购信息的链上识别不完全（多签、CEX 记账地址），可能低估或被噪声干扰",
-    "样本仅约两年，主题轮动存在结构性断裂风险，walk-forward 可能显示 2026 收益不可复现"
+    "链上永续流动性薄、盘口深度有限，休市期间滑点可能吃掉 2–6 倍溢价的大部分，并且策略依赖 Maker 成交",
+    "休市期间若外部市场出现重大消息（地缘、央行动态），价格会“不回归”而是跳空，需要设置严格止损和事件过滤",
+    "样本集中于少数链上合约，历史长度短（多数 2023 后），结论可能是少数交易所做市机制造成的结构性偏差；随着 Variational、Circle 等进入，溢价可能被压缩",
+    "链上资金费率与仓位成本在长假期间可能放大，反向持仓面临 carry 损耗"
   ],
   "confidence": "medium",
-  "confidence_reason": "2026 年'仅三类叙事正收益、中位数跌 65%'的横截面分化提供了强先验，且需求流可用链上数据验证；但标签构建带主观性、样本仅两年度，需用冻结标签与分段检验验证稳健性。",
-  "quick_start": "先拉数据：用币安 fapi 公开接口对成交额前 100 永续下载 1d K 线与资金费率，例如脚本循环 requests.get('https://fapi.binance.com/fapi/v1/klines', params={'symbol':sym,'interval':'1d','startTime':1735689600000,'limit':1000}) 与 '/fapi/v1/fundingRate'，落地 Parquet；同时手动导出 CoinGecko categories 快照与三个回购协议的合约地址，建立 token→标签表（含 label_effective_date 字段），当天即可跑出 2026 年的叙事组 vs 中位数山寨的月度收益差，作为信号的第一层验证。",
+  "confidence_reason": "论文提供了大规模成交级证据与明确量级（bp 与 2–6 倍），逻辑清晰且可用公开 API 复现；但链上合约历史短、滑点与成交假设高度依赖实际执行，净收益可能被成本大幅侵蚀。",
+  "quick_start": "今天先做两件分钟级的准备工作：1) 用 Hyperliquid 公开 API 拉取 XAU、X 类永续合约的小时级 candles 以及 fundingHistory（例如用 POST https://api.hyperliquid.xyz/info，body 为 {\"type\":\"candleSnapshot\",\"req\":{\"coin\":\"...\",\"interval\":\"1h\",\"startTime\":...,\"endTime\":...}}），再把 CoinGecko/CME 或 Yahoo 的黄金收盘价按交易日对齐，并合并外部休市日历；2) 先写一个 30 行脚本计算 premium_bp 时序，画出“休市窗口 vs 开市窗口”的 |premium| 箱线图和触发频率表，确认效应是否存在；再决定是否继续构建回测。",
   "model": "deepseek-reasoner",
-  "date": "2026-12-22",
-  "generated_at": "2026-12-22T03:56:33Z"
+  "date": "2026-12-23",
+  "generated_at": "2026-12-23T03:29:29Z"
 }

@@ -1,0 +1,1086 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>samson 量化情报台 - 2026-12-23</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --panel: #ffffff;
+      --ink: #202124;
+      --muted: #5f6368;
+      --line: #dadce0;
+      --blue: #1a73e8;
+      --red: #ea4335;
+      --yellow: #fbbc04;
+      --green: #34a853;
+      --blue-soft: #e8f0fe;
+      --green-soft: #e6f4ea;
+      --yellow-soft: #fef7e0;
+      --red-soft: #fce8e6;
+      --shadow: 0 1px 2px rgba(60, 64, 67, 0.16), 0 8px 24px rgba(60, 64, 67, 0.10);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at top left, rgba(66, 133, 244, 0.07), transparent 30%),
+        radial-gradient(circle at top right, rgba(251, 188, 4, 0.08), transparent 26%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Google Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) minmax(280px, 620px);
+      gap: 24px;
+      align-items: center;
+      padding: 16px 32px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(18px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand h1 {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand h1::before {
+      content: "";
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background:
+        conic-gradient(from 0deg, var(--blue) 0 25%, var(--red) 0 50%, var(--yellow) 0 75%, var(--green) 0 100%);
+      box-shadow: inset 0 0 0 7px #fff;
+    }
+
+    .date-pill {
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 170px 170px 150px;
+      gap: 10px;
+    }
+
+    .control {
+      height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel);
+      color: var(--ink);
+      padding: 0 12px;
+      outline: none;
+    }
+
+    .control:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.14);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 260px minmax(420px, 1fr) 420px;
+      gap: 22px;
+      padding: 24px 32px 36px;
+    }
+
+    .rail,
+    .detail {
+      position: sticky;
+      top: 86px;
+      height: calc(100vh - 112px);
+      overflow: auto;
+    }
+
+    .rail,
+    .detail,
+    .feed {
+      min-width: 0;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      padding: 12px;
+      box-shadow: 0 1px 2px rgba(60, 64, 67, 0.08);
+    }
+
+    .metric:nth-child(1) { border-top: 3px solid var(--blue); }
+    .metric:nth-child(2) { border-top: 3px solid var(--red); }
+    .metric:nth-child(3) { border-top: 3px solid var(--yellow); }
+    .metric:nth-child(4) { border-top: 3px solid var(--green); }
+
+    .metric b {
+      display: block;
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .metric span {
+      display: block;
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .section-label {
+      margin: 18px 0 8px;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .category-list {
+      display: grid;
+      gap: 7px;
+    }
+
+    .category-button {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      width: 100%;
+      min-height: 38px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ink);
+      padding: 8px 10px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .category-button:hover,
+    .category-button.active {
+      border-color: transparent;
+      background: var(--blue-soft);
+      color: #174ea6;
+    }
+
+    .count {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .source-list {
+      display: grid;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .source-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .feed-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .feed-header h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .result-count {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .items {
+      display: grid;
+      gap: 10px;
+    }
+
+    .section-group-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 2px 4px;
+      margin-top: 10px;
+      border-bottom: 2px solid var(--line);
+    }
+
+    .section-group-header:first-child {
+      margin-top: 0;
+    }
+
+    .section-group-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .section-group-header[data-section="deep_learning_quant"] .section-group-title { color: var(--blue); }
+    .section-group-header[data-section="ai_quant_tools"] .section-group-title { color: var(--green); }
+    .section-group-header[data-section="daily_news"] .section-group-title { color: var(--yellow); }
+
+    .section-group-count {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .item {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: 0 1px 2px rgba(60, 64, 67, 0.10);
+      padding: 18px;
+      cursor: pointer;
+      transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+    }
+
+    .item::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--blue), var(--red), var(--yellow), var(--green));
+    }
+
+    .item[data-section="deep_learning_quant"]::before { background: var(--blue); }
+    .item[data-section="ai_quant_tools"]::before { background: var(--green); }
+    .item[data-section="daily_news"]::before { background: var(--yellow); }
+
+    .item:hover,
+    .item.active {
+      border-color: #c6dafc;
+      box-shadow: var(--shadow);
+      transform: translateY(-2px);
+    }
+
+    .item-top {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .item h3 {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.28;
+    }
+
+    .score {
+      min-width: 54px;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: #174ea6;
+      padding: 6px 8px;
+      text-align: center;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .tag {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: #f1f3f4;
+      padding: 3px 8px;
+    }
+
+    .tag:nth-child(1) { background: var(--blue-soft); color: #174ea6; }
+    .tag:nth-child(2) { background: var(--green-soft); color: #137333; }
+    .tag:nth-child(3) { background: var(--yellow-soft); color: #8a5a00; }
+    .tag:nth-child(4) { background: var(--red-soft); color: #b3261e; }
+
+    .summary {
+      margin: 0;
+      color: #30342d;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .reference-link {
+      display: inline-flex;
+      width: fit-content;
+      border-top: 1px solid var(--line);
+      color: var(--blue);
+      padding-top: 9px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .reader-format {
+      display: grid;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .reader-format.compact {
+      gap: 8px;
+    }
+
+    .reader-block {
+      border-top: 1px solid var(--line);
+      padding-top: 9px;
+    }
+
+    .reader-block:first-child {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .reader-block h4 {
+      margin: 0 0 5px;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .reader-block p,
+    .reader-block li {
+      margin: 0;
+      color: #30342d;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .reader-block ol {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .reader-reference {
+      color: var(--blue);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+    }
+
+    .reference-url {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    .detail {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      padding: 18px;
+    }
+
+    .detail h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      line-height: 1.2;
+    }
+
+    .detail-block {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+
+    .detail-block h3 {
+      margin: 0 0 8px;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.02em;
+    }
+
+    .detail-block p,
+    .detail-block li {
+      color: #30342d;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .detail-block ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .breakdown {
+      display: grid;
+      gap: 8px;
+    }
+
+    .bar {
+      display: grid;
+      grid-template-columns: 118px 1fr 40px;
+      gap: 8px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .bar-track {
+      height: 7px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #e7eadf;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--blue), var(--green), var(--yellow), var(--red));
+    }
+
+    .open-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 38px;
+      margin-top: 16px;
+      border: 1px solid var(--blue);
+      border-radius: var(--radius);
+      color: var(--blue);
+      text-decoration: none;
+      padding: 0 12px;
+      font-weight: 700;
+    }
+
+    .feedback-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+
+    .feedback-btn {
+      background: #f1f3f4;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 120ms, border-color 120ms;
+    }
+
+    .feedback-btn:hover { background: var(--blue-soft); }
+    .feedback-btn.active-up { background: var(--green-soft); border-color: var(--green); }
+    .feedback-btn.active-down { background: var(--red-soft); border-color: var(--red); }
+
+    .feedback-hint {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .empty {
+      border: 1px dashed var(--line);
+      border-radius: var(--radius);
+      padding: 28px;
+      color: var(--muted);
+      background: var(--panel);
+    }
+
+    @media (max-width: 1180px) {
+      .layout {
+        grid-template-columns: 220px 1fr;
+      }
+
+      .detail {
+        position: static;
+        grid-column: 1 / -1;
+        height: auto;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .topbar {
+        grid-template-columns: 1fr;
+        padding: 14px;
+      }
+
+      .brand {
+        display: grid;
+        gap: 4px;
+      }
+
+      .brand h1 {
+        white-space: normal;
+        font-size: 21px;
+      }
+
+      .controls {
+        grid-template-columns: 1fr;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+        padding: 14px;
+      }
+
+      .rail,
+      .detail {
+        position: static;
+        height: auto;
+      }
+
+      .metric-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>samson 量化情报台</h1>
+        <span class="date-pill" id="report-date"></span>
+      </div>
+      <div class="controls">
+        <input class="control" id="search" type="search" placeholder="搜索标题、摘要、分类..." />
+        <select class="control" id="section-select"></select>
+        <select class="control" id="category-select"></select>
+        <select class="control" id="sort-select">
+          <option value="score">按评分排序</option>
+          <option value="priority">按优先级排序</option>
+          <option value="source">按来源排序</option>
+        </select>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="rail">
+        <div class="metric-grid">
+          <div class="metric"><b id="metric-items">0</b><span>报告条目</span></div>
+          <div class="metric"><b id="metric-categories">0</b><span>分类数量</span></div>
+          <div class="metric"><b id="metric-high">0</b><span>高优先级</span></div>
+          <div class="metric"><b id="metric-avg">0.0</b><span>平均评分</span></div>
+        </div>
+
+        <div class="section-label">两条主线</div>
+        <div class="category-list" id="section-list"></div>
+
+        <div class="section-label">细分标签</div>
+        <div class="category-list" id="category-list"></div>
+
+        <div class="section-label">主力来源</div>
+        <ul class="source-list" id="source-list"></ul>
+      </aside>
+
+      <section class="feed">
+        <div class="feed-header">
+          <h2 id="feed-title">今日情报</h2>
+          <span class="result-count" id="result-count"></span>
+        </div>
+        <div class="items" id="items"></div>
+      </section>
+
+      <aside class="detail" id="detail"></aside>
+    </main>
+  </div>
+
+  <script id="dashboard-data" type="application/json">{"report_date": "2026-12-23", "generated_at": "2026-12-23T03:29:29Z", "items": [{"id": "88fab9969a614f38efb9abeaa4fafb220ebe7a75d797fe61a83ede20a90c0a50", "source": "arXiv", "source_type": "paper", "title": "Beyond Sentiment: Common Risk Factors from Language-Model Representations", "url": "http://arxiv.org/abs/2612.33508v1", "authors": ["Marcus Gawronsky", "Chun-Sung Huang"], "published_at": "2026-12-20", "collected_at": "2026-12-23T03:06:22Z", "raw_text": "A single headline announcing higher oil prices can be good news for producers and bad news for airlines, so firms can share an economic topic while carrying opposing risk exposures. Without using historical returns, we recover factor-mimicking portfolio weights by applying optimal transport to prior-year language-model representations and extracting ten Spectral Peer Factors from the resulting barycentric peer graph. Across 100 U.S.-listed equities from 2018 to 2026, these portfolios carry no significant unconditional alpha relative to standard factors while spanning recognizable economic axes, including Financials versus Technology (tracking HML) and Energy (tracking crude oil). Factors fixed from 2017 news alone lift held-out adjusted $R^2$ by $+5.65$ percentage points over standard factors through 2025 ($+2.26$ percentage points above a random-portfolio floor), beating annually updated topics and mean-embedding PCA. These persistent business representations also confound rolling return-trained sentiment probes: score shifts track recent factor winners primarily through firm identity and own-firm momentum (0.248 on overlapping halves), while pure cross-firm drift across disjoint firms is much smaller (0.062) and sensitive to price-recap filtering; subtracting prior-year firm identity eliminates full-panel drift and attenuates cross-firm alignment toward zero.", "abstract": "A single headline announcing higher oil prices can be good news for producers and bad news for airlines, so firms can share an economic topic while carrying opposing risk exposures. Without using historical returns, we recover factor-mimicking portfolio weights by applying optimal transport to prior-year language-model representations and extracting ten Spectral Peer Factors from the resulting barycentric peer graph. Across 100 U.S.-listed equities from 2018 to 2026, these portfolios carry no significant unconditional alpha relative to standard factors while spanning recognizable economic axes, including Financials versus Technology (tracking HML) and Energy (tracking crude oil). Factors fixed from 2017 news alone lift held-out adjusted $R^2$ by $+5.65$ percentage points over standard factors through 2025 ($+2.26$ percentage points above a random-portfolio floor), beating annually updated topics and mean-embedding PCA. These persistent business representations also confound rolling return-trained sentiment probes: score shifts track recent factor winners primarily through firm identity and own-firm momentum (0.248 on overlapping halves), while pure cross-firm drift across disjoint firms is much smaller (0.062) and sensitive to price-recap filtering; subtracting prior-year firm identity eliminates full-panel drift and attenuates cross-firm alignment toward zero.", "content_hash": "ee529f8fbe91148435ae51de456e9249bd3a5561b0abdef2c166c144bfb998ef", "category": "Alpha / Factor Research", "tags": ["alpha", "factor", "momentum", "portfolio", "risk"], "language": "en", "metadata": {"arxiv_categories": ["q-fin.PR"]}, "one_line_summary": "用最优传输在语言模型新闻嵌入上构造 10 个频谱同侪因子，仅凭 2017 年新闻在 2025 年前把持有期调整 R² 提升 5.65 个百分点，但无显著 alpha", "technical_summary": "核心问题是：同一经济主题（例如油价上涨）会让生产商和航空公司的风险暴露方向相反，因此仅用主题共现或情绪打分无法区分这种同主题、反向暴露的情况，所以需要一种能保留「同主题但方向相反」结构的同行表示。方法上完全不用历史收益率，只对前一年（2017 年）新闻的语言模型嵌入做最优传输，得到重心式同行图（barycentric peer graph），再对该图做谱分解，提取 10 个 Spectral Peer Factors，并把它们的权重直接当作模拟因子组合的权重。在 2018–2026 年的 100 只美国上市公司样本上，这些组合相对标准因子没有显著的无条件 alpha，但覆盖了可辨认的经济轴——金融与科技相对（tracking HML）、能源（tracking 原油）。只用 2017 年固定因子在 2025 年前的持有期调整 R² 提升 +5.65 个百分点，比随机组合下限高 +2.26 个百分点，优于逐年更新的主题模型和均值嵌入 PCA。附带发现是：滚动收益训练的 sentiment probe 所打出的分数漂移主要来自公司身份和自身动量（重叠两半样本 0.248），跨不重叠公司的纯漂移只有 0.062，并且对价格复述（price-recap）过滤极为敏感；扣除上一年公司身份后，全样本漂移消失，跨公司对齐趋近于零。", "key_points": ["最优传输+谱分解从 2017 年新闻嵌入得 10 个因子，2018–2026 持有期 adj R² +5.65pp，超随机组合下限 2.26pp", "不需要历史收益即可构造权重，依赖 LLM 嵌入与 OT 求解器，可复现性较好；但样本仅 100 只美股、窗口 2018–2026", "无显著无条件 alpha；样本小且集中在新闻覆盖好的大公司，sentiment 漂移 0.248 主要来自公司身份而非跨公司信息"], "quant_relevance": "因子/alpha 信号（新闻嵌入可生成独立的因子暴露维度）+ 风险建模（同侪因子可用于因子暴露中性化，并验证 sentiment 因子是否只是 firm-identity 代理）", "possible_use_case": "拿 A 股或中证 800 的新闻语料做 LLM 嵌入，对相邻两年的公司嵌入求最优传输得重心同行图，谱分解取前 10 个向量做多空权重，先做 2010–2019 固定因子、2020–2024 持有期验证，再作为 barra 风格因子的补充暴露；同时把「上一年主要成分」当作控制变量，重跑现有情绪因子回归，看 alpha 是否留在 firm-identity 上。", "limitations": "样本仅 100 只美股上市公司，覆盖 2018–2026 年，因子固定在 2017 年新闻上，因此只有一年文本、早期窗口外推的稳健性尚未验证，且 100 只大盘股容易受新闻覆盖偏差影响；作者明确说明相对标准因子无显著无条件 alpha，价值仅在解释力和边际 R²，不能直接当作套利信号；最优传输和谱分解对嵌入模型版本、语料清洗和 price-recap 过滤高度敏感（跨公司漂移从 0.062 变化到 0 附近），换 embedding 或换语料后结论可能消失；200 只股票的持有期 R² 提升中，随机组合下限已经占 2.26/5.65，有效增量有限；无交易成本估算，且未做行业或市值中性化的对照实验。", "read_priority": "中", "key_figures_md": "- **HTML 版全文图表（见 https://arxiv.org/html/2612.33508）**：持有期调整 R² 对比：2017 年固定因子 +5.65pp、随机组合下限 +2.26pp、逐年更新主题与均值嵌入 PCA 的差距，请查原文对应图\n- **HTML 版全文图表（见 https://arxiv.org/html/2612.33508）**：10 个 Spectral Peer Factors 与标准因子的对齐关系（金融与科技相对 ↔ HML、能源 ↔ 原油）及 sentiment probe 漂移分解图，请查原文对应图\n- [原文图表（HTML版）](https://arxiv.org/html/2612.33508)", "relevance_score": 8.7, "novelty_score": 9.355, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 7.581, "display_title": "阿尔法、因子、动量、组合研究论文", "tldr": "用最优传输在语言模型新闻嵌入上构造 10 个频谱同侪因子，仅凭 2017 年新闻在 2025 年前把持有期调整 R² 提升 5.65 个百分点，但无显著 alpha", "core_value": "对你的量化工作帮助：把它拆成一个阿尔法 / 因子研究复现任务，先验证阿尔法、因子、动量、组合是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["最优传输+谱分解从 2017 年新闻嵌入得 10 个因子，2018–2026 持有期 adj R² +5.65pp，超随机组合下限 2.26pp", "不需要历史收益即可构造权重，依赖 LLM 嵌入与 OT 求解器，可复现性较好；但样本仅 100 只美股、窗口 2018–2026", "无显著无条件 阿尔法；样本小且集中在新闻覆盖好的大公司，sentiment 漂移 0.248 主要来自公司身份而非跨公司信息"], "reference_url": "http://arxiv.org/abs/2612.33508v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "阿尔法 / 因子研究", "priority_label": "中", "source_type_label": "论文"}, {"id": "cdfe0cc99a08df0bc09b5cacb4c1da8844e54c11f165093ef42a0ee5af597368", "source": "arXiv", "source_type": "paper", "title": "What is a robust stochastic volatility model? Measure changes, martingality and a common pricing method", "url": "http://arxiv.org/abs/2612.36323v1", "authors": ["Artur Sepp", "Parviz Rakhmonov"], "published_at": "2026-12-22", "collected_at": "2026-12-23T03:06:22Z", "raw_text": "A stochastic-volatility model that is estimated under the physical measure must support the changes of measure for valuation of derivative securities under pricing measures. The standard price of volatility risk is proportional to volatility, so the Girsanov kernel is unbounded and the martingale property of the asset price can differ between pricing measures. We classify kernels as proportional, deterministic and inverse, and we reduce the closure of a polynomial drift family to one exponent for each type. We call a specification robust when its drift family is closed with valid densities and its asset price is a true martingale under each pricing measure, also when the return--volatility dependence is positive. We also require a positive volatility state and a stationary variance with a finite second moment under the pricing measure. Among seven one-factor specifications of stochastic volatility, only lognormal volatility with the quadratic drift $A+Bσ-Cσ^2$ and return loading $β$ is closed under all three kernel types. Its asset price is a true martingale under a pricing measure if and only if $C\\geqβ$, and only the proportional part of a kernel moves $C$. We develop a spectral semi-analytic method that prices European options in all seven specifications. We calibrate the seven specifications under the robustness conditions on 38 option surfaces of four asset classes. Among the six specifications with a positive volatility state, quadratic-drift lognormal volatility has the lowest root-mean-square implied-volatility error on 24 surfaces. The choice among one-factor specifications can therefore rest on admissibility, because one method prices them all.", "abstract": "A stochastic-volatility model that is estimated under the physical measure must support the changes of measure for valuation of derivative securities under pricing measures. The standard price of volatility risk is proportional to volatility, so the Girsanov kernel is unbounded and the martingale property of the asset price can differ between pricing measures. We classify kernels as proportional, deterministic and inverse, and we reduce the closure of a polynomial drift family to one exponent for each type. We call a specification robust when its drift family is closed with valid densities and its asset price is a true martingale under each pricing measure, also when the return--volatility dependence is positive. We also require a positive volatility state and a stationary variance with a finite second moment under the pricing measure. Among seven one-factor specifications of stochastic volatility, only lognormal volatility with the quadratic drift $A+Bσ-Cσ^2$ and return loading $β$ is closed under all three kernel types. Its asset price is a true martingale under a pricing measure if and only if $C\\geqβ$, and only the proportional part of a kernel moves $C$. We develop a spectral semi-analytic method that prices European options in all seven specifications. We calibrate the seven specifications under the robustness conditions on 38 option surfaces of four asset classes. Among the six specifications with a positive volatility state, quadratic-drift lognormal volatility has the lowest root-mean-square implied-volatility error on 24 surfaces. The choice among one-factor specifications can therefore rest on admissibility, because one method prices them all.", "content_hash": "fd294f3d5a5040aa12263d43def40cfe11dfba2231f1d496a0178959578431cf", "category": "Options / Volatility", "tags": ["derivative", "factor", "option", "pricing", "risk", "variance", "volatility"], "language": "en", "metadata": {"arxiv_categories": ["q-fin.MF", "q-fin.PR"]}, "one_line_summary": "检验七种单因子随机波动率模型的测度变换闭合性：仅对数正态波动率+二次漂移 A+Bσ−Cσ² 在比例/确定性/反比三类 Girsanov 核下闭合，并在 C≥β 时为真鞅，配套一套谱半解析欧式期权定价法", "technical_summary": "问题在于：在真实测度 P 下估计的随机波动率模型必须能变换到定价测度 Q，而教科书式的波动率风险价格与 σ 成正比会让 Girsanov 核无界，资产价格在不同定价测度下可能不再是真鞅（出现严格局部鞅，期权定价因此含隐含泡沫项）。文中把核分为比例型、确定型、反比型三类，并把多项式漂移族的闭包性归约到每类一个指数约束，给出「稳健」（robust）定义：漂移族在有效密度下闭合、在任一核下资产价格为真鞅（含收益-波动率正相关情形，β>0）、波动率状态为正、且定价测度下方差平稳并具有限二阶矩。逐一检验七种单因子 SV 设定，只有对数正态波动率配二次漂移 A+Bσ−Cσ² 与收益载荷 β 的组合对三类核全部闭合，其资产价格为真鞅当且仅当 C≥β，且只有核的比例部分会改变 C。作者进一步给出可在七种设定下统一定价欧式期权的谱半解析方法，并在四个资产类别的 38 张期权曲面上施加稳健性约束做校准：六个有正波动率状态的设定中，二次漂移对数正态波动率在 24 张曲面上的隐含波动率 RMSE 最低，因此一因子模型之间的选择可以先在容许性层面完成，定价工具不是瓶颈。", "key_points": ["七种单因子 SV 设定中仅 lognormal 波动率+二次漂移 A+Bσ−Cσ² 对三类核全部闭合；资产价格为真鞅当且仅当 C≥β，且只有核的比例部分移 C。", "统一谱半解析法定价欧式期权，输入只需期权隐含波动率曲面；七种模型共用一套代码，38 张曲面校准中 24 张 RMSE 最低，但需自行实现谱分解。", "校准全部为曲面内拟合，未报告样本外误差与对冲表现；24/38 非全胜，8 张曲面其他设定更优，且未纳入买卖价差、基差等实际成本约束。"], "quant_relevance": "风险建模：用闭式容许性条件（闭包性 + 真鞅条件 + 正波动率状态 + 价格测度下二阶矩有限的平稳方差）直接筛掉会导致错误定价和局部鞅/泡沫项的波动率模型；研究工具：一套谱半解析方法可同时为七种 SV 模型定价欧式期权，模型切换不需要重写定价引擎。", "possible_use_case": "在 A 股/ETF 期权与股指期权的波动率曲面校准流程里加入一道过滤：先对候选 SV 设定（Heston、3/2、二次漂移对数正态等）检查漂移族闭包性和 C≥β 约束，不合格的直接淘汰；然后把谱半解析定价器接到期权做市或隐含波动率拟合模块，替代现在的 MC/有限差分定价，用 30–50 张交割日期权曲面做每日 RMSE 监控。", "limitations": "正文未公开代码与谱半解析求解的数值细节（特征值截断阶数、收敛容差），复现成本主要集中在谱分解实现；校准只在 38 张曲面上做样本内拟合，缺样本外、跨期稳定性和参数漂移检验；摘要未给 RMSE 绝对值，24/38 的表面胜率说明该设定的优势对曲面并非普适；模型全为单因子，无法刻画波动率曲面的多因子期限结构；2/3 类核下的等价性结论为理论推导，未讨论参数估计误差下 C≥β 边界附近的稳健性；无对冲损益、无期权买卖价差与保证金成本，不能直接外推到实盘期权策略。", "read_priority": "高", "key_figures_md": "- **Table（七种单因子 SV 设定的闭包性汇总）**：七种设定的多项式漂移族在比例/确定/反比三类 Girsanov 核下是否闭合、波动率是否恒正、定价测度下方差是否平稳且二阶矩有限\n- **Figure（真鞅边界 C≥β）**：二次漂移对数正态波动率下资产价格为真鞅的区域由 C≥β 刻画，且只有核的比例部分移动 C\n- **Table（38 张期权曲面校准误差）**：六种正波动率状态设定在四个资产类别 38 张曲面上的隐含波动率 RMSE 排名，二次漂移对数正态波动率在 24 张上最低\n- [原文图表（HTML版）](https://arxiv.org/html/2612.36323)", "relevance_score": 9.7, "novelty_score": 9.78, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 7.566, "display_title": "衍生品、因子、期权、定价研究论文", "tldr": "检验七种单因子随机波动率模型的测度变换闭合性：仅对数正态波动率+二次漂移 A+Bσ−Cσ² 在比例/确定性/反比三类 Girsanov 核下闭合，并在 C≥β 时为真鞅，配套一套谱半解析欧式期权定价法", "core_value": "对你的量化工作帮助：把它拆成一个期权 / 波动率复现任务，先验证衍生品、因子、期权、定价是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["七种单因子 SV 设定中仅 lognormal 波动率+二次漂移 A+Bσ−Cσ² 对三类核全部闭合；资产价格为真鞅当且仅当 C≥β，且只有核的比例部分移 C。", "统一谱半解析法定价欧式期权，输入只需期权隐含波动率曲面；七种模型共用一套代码，38 张曲面校准中 24 张 RMSE 最低，但需自行实现谱分解。", "校准全部为曲面内拟合，未报告样本外误差与对冲表现；24/38 非全胜，8 张曲面其他设定更优，且未纳入买卖价差、基差等实际成本约束。"], "reference_url": "http://arxiv.org/abs/2612.36323v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "期权 / 波动率", "priority_label": "高", "source_type_label": "论文"}, {"id": "d7929e6260ca14ac8a4c14ca9a5c78b4e329c86e1fa71efc25c7b0d9e5e897f9", "source": "arXiv", "source_type": "paper", "title": "Deconstructing Time-Series Foundation Model: From Architecture to Attribution", "url": "http://arxiv.org/abs/2612.35789v1", "authors": ["Gerardo Pastrana", "Anoushka Vyas", "Sina Khoshfetrat Pakazad", "Henrik Ohlsson"], "published_at": "2026-12-21", "collected_at": "2026-12-23T03:07:42Z", "raw_text": "Recent time series foundation models introduce many design changes simultaneously and are evaluated predominantly on forecasting, which obscures which design components contribute to their performance and on which tasks. This work investigates how the tokenizer, the Transformer block with its position encoding, the attention support across channels, the pretraining objective, and the synthetic data generator affect a simple patch Transformer pretrained under a single recipe. These design components are varied progressively under a fixed compute budget. Each model is evaluated as a zero-shot forecaster and, with its encoder frozen, on classification, anomaly detection, and long horizon forecasting. The results show that the design components that shape the frozen embeddings differ from those that shape zero-shot forecasting. Some convolutional tokenizers and a latent prediction term in the style of I-JEPA improve classification and anomaly detection but increase the zero- shot error, the position encoding mainly affects zero-shot forecasting and depends on the tokenizer, and factored attention across channels and the alternative synthetic generators change the scores only marginally. These findings indicate that the benefit of a design component depends on the task for which the model is used", "abstract": "Recent time series foundation models introduce many design changes simultaneously and are evaluated predominantly on forecasting, which obscures which design components contribute to their performance and on which tasks. This work investigates how the tokenizer, the Transformer block with its position encoding, the attention support across channels, the pretraining objective, and the synthetic data generator affect a simple patch Transformer pretrained under a single recipe. These design components are varied progressively under a fixed compute budget. Each model is evaluated as a zero-shot forecaster and, with its encoder frozen, on classification, anomaly detection, and long horizon forecasting. The results show that the design components that shape the frozen embeddings differ from those that shape zero-shot forecasting. Some convolutional tokenizers and a latent prediction term in the style of I-JEPA improve classification and anomaly detection but increase the zero- shot error, the position encoding mainly affects zero-shot forecasting and depends on the tokenizer, and factored attention across channels and the alternative synthetic generators change the scores only marginally. These findings indicate that the benefit of a design component depends on the task for which the model is used", "content_hash": "bbbb175a7450b166b952253b0b71c53a047330a27785c6aa02ab57d0f43c4e37", "category": "Machine Learning for Finance", "tags": ["anomaly", "forecasting", "foundation model", "time series", "transformer"], "language": "en", "metadata": {"arxiv_categories": ["cs.LG"]}, "one_line_summary": "拆解时间序列基础模型的五大设计组件：塑造冻结 embedding 的组件与决定零样本预测的组件并不重合", "technical_summary": "目前时间序列基础模型往往一次性引入 tokenizer、位置编码、跨通道注意力、预训练目标、合成数据生成器等多个改动，导致无法判断性能来自哪一项设计，并且评测几乎只看预测。本文固定算力预算和单一预训练配方，以简单 patch Transformer 为基线，逐步变化上述五类组件，每个模型做两种评测：一是零样本预测器，二是冻结编码器后接分类、异常检测、长周期预测。结果是，影响冻结 embedding 质量的设计与影响零样本预测的设计并不重合：部分卷积 tokenizer 和 I-JEPA 式潜变量预测项能改善分类与异常检测，但零样本预测误差上升；位置编码主要影响零样本预测，且效果依赖 tokenizer；跨通道分解注意力和替换合成数据生成器对分数只有边际影响。原文未披露任何具体数值指标。", "key_points": ["原文缺乏量化指标，结论待复核：仅有定性结果——卷积 tokenizer 与 I-JEPA 式潜变量预测目标提升分类、异常检测，但抬高零样本预测误差；位置编码主要影响零样本预测，且效果依赖 tokenizer。", "评测协议本身可复用：固定算力预算、单一训练配方、编码器冻结后同时跑分类、异常检测和长周期预测，可作为量化团队评估 TS 基础模型的消融模板；需要自建合成数据生成器，并承担预训练算力。", "通篇无数字、无数据集名、无代码，且预训练依赖合成数据，未在真实金融时序上验证；固定算力约束下的逐项替换可能掩盖组件交互效应，所谓「异常检测更强」也可能只是潜变量目标对局部模式的过拟合。"], "quant_relevance": "研究工具 / 工作流提效 + 风险建模：给出「基础模型选型要看下游任务是预测还是表征」的选型判据，直接影响用 TS 基础模型做异常检测、状态分类和长周期预测时的架构取舍。", "possible_use_case": "以 PatchTST 或同类公开 patch Transformer 为基线，冻结编码器后在自家分钟线数据上复刻这套消融：逐一替换 tokenizer（卷积 vs 线性 patch）与预训练目标（加不加 I-JEPA 式潜变量预测项），下游接「异常跳变检测」和「日内波动率分档分类」两个任务，用 AUC/F1 与零样本 MAE 双指标同时看，决定基础模型选型。", "limitations": "摘要信息密度低，缺少图表编号、数据集名称和任何量化结果，因此 key_figures 无法填写；仅从摘要无法确认预训练数据规模与算力假设；预训练全靠合成数据生成器，与金融时序的厚尾、跳空、非平稳分布差距未知；冻结编码器评测不含微调场景，实际可用性未知；结论依赖定性描述，使用前需查阅全文图表核实。", "read_priority": "低", "key_figures_md": "", "relevance_score": 7.8, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 7.353, "display_title": "预测、时间序列、Transformer、注意力机制研究论文", "tldr": "拆解时间序列基础模型的五大设计组件：塑造冻结 embedding 的组件与决定零样本预测的组件并不重合", "core_value": "对你的量化工作帮助：把它拆成一个金融机器学习复现任务，先验证预测、时间序列、Transformer、注意力机制是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["原文缺乏量化指标，结论待复核：仅有定性结果——卷积 tokenizer 与 I-JEPA 式潜变量预测目标提升分类、异常检测，但抬高零样本预测误差；位置编码主要影响零样本预测，且效果依赖 tokenizer。", "评测协议本身可复用：固定算力预算、单一训练配方、编码器冻结后同时跑分类、异常检测和长周期预测，可作为量化团队评估 TS 基础模型的消融模板；需要自建合成数据生成器，并承担预训练算力。", "通篇无数字、无数据集名、无代码，且预训练依赖合成数据，未在真实金融时序上验证；固定算力约束下的逐项替换可能掩盖组件交互效应，所谓「异常检测更强」也可能只是潜变量目标对局部模式的过拟合。"], "reference_url": "http://arxiv.org/abs/2612.35789v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "金融机器学习", "priority_label": "低", "source_type_label": "论文"}, {"id": "02ff01645ae5f160bd28934b4bea6dbcc70eeed3105dc01babd21ac3794f3d5c", "source": "arXiv", "source_type": "paper", "title": "A Data-Centric Perspective on the Lifecycle of Large Language Models", "url": "http://arxiv.org/abs/2612.34128v1", "authors": ["Jun Rao", "Xuebo Liu", "Haotian Yan", "Junjie Shen", "Haosi Mo", "Yanghaopeng Dong", "Zihao Yan", "Ziyi Wang", "Zhilin Li", "Xiaojun Meng", "Zixiong Yu", "Liqun Deng", "Jiansheng Wei", "Yunhe Wang", "Min Zhang"], "published_at": "2026-12-21", "collected_at": "2026-12-23T03:06:56Z", "raw_text": "Data decisions shape every stage of large language model (LLM) development, from pretraining corpora to the external context retrieved during inference. This survey organizes data-centric LLM research around three operational questions: what data resources or environments are available, how examples are created or selected, and how the model consumes them. These questions define a three-tier framework comprising Data Substrates, Data Creation and Selection, and Data Ingestion Strategies. We apply this framework across pretraining, post-training, reasoning, safety, and agentic systems, clarifying boundary distinctions such as subset selection versus training-time sampling and dataset construction versus query-time retrieval. Synthesizing the literature reveals four recurring shifts: data utility is increasingly model-conditional rather than static; automated synthesis relocates human expertise from instance-level annotation to task specification and verification; agentic workflows expand data substrates from static trajectories to executable environments; and data optimization extends beyond parameter training into adaptive inference-time retrieval and candidate selection. Source-linked decision matrices summarize applicability conditions, trade-offs, and failure modes across each tier, providing a structured reference for comparing data interventions and designing end-to-end LLM pipelines. The accompanying repository is available at https://github.com/raojay7/Awesome-LLMs-Data-AI.", "abstract": "Data decisions shape every stage of large language model (LLM) development, from pretraining corpora to the external context retrieved during inference. This survey organizes data-centric LLM research around three operational questions: what data resources or environments are available, how examples are created or selected, and how the model consumes them. These questions define a three-tier framework comprising Data Substrates, Data Creation and Selection, and Data Ingestion Strategies. We apply this framework across pretraining, post-training, reasoning, safety, and agentic systems, clarifying boundary distinctions such as subset selection versus training-time sampling and dataset construction versus query-time retrieval. Synthesizing the literature reveals four recurring shifts: data utility is increasingly model-conditional rather than static; automated synthesis relocates human expertise from instance-level annotation to task specification and verification; agentic workflows expand data substrates from static trajectories to executable environments; and data optimization extends beyond parameter training into adaptive inference-time retrieval and candidate selection. Source-linked decision matrices summarize applicability conditions, trade-offs, and failure modes across each tier, providing a structured reference for comparing data interventions and designing end-to-end LLM pipelines. The accompanying repository is available at https://github.com/raojay7/Awesome-LLMs-Data-AI.", "content_hash": "496a6ff95db6223ff5a5529f68755bfc26b944cdc4c92ab10a1b30528523dfd6", "category": "LLM / Agents for Quant", "tags": ["dataset", "large language model", "llm", "optimization", "reasoning"], "language": "en", "metadata": {"arxiv_categories": ["cs.CL"]}, "one_line_summary": "把 LLM 全生命周期数据决策拆成「数据底座 / 数据构造与筛选 / 数据摄取」三层框架并配决策矩阵，附开源仓库，可直接用来设计 LLM 因子挖掘与研报生成流水线的数据环节", "technical_summary": "解决 LLM 开发中数据环节术语混乱、决策难以比较的问题：用三个操作性问题（有什么数据资源或环境、样本如何创建或筛选、模型如何消费）定义 Data Substrates、Data Creation and Selection、Data Ingestion Strategies 三层框架，覆盖 pretraining、post-training、reasoning、safety、agentic systems 五个阶段。综述给出四个反复出现的转变：数据效用从静态变为模型条件依赖；自动化合成把人的工作从逐样本标注转移到任务定义与验证；agent 工作流把数据底座从静态轨迹扩展为可执行环境；数据优化从参数训练延伸到推理时的自适应检索与候选筛选。原文没有给出任何夏普、精度或收益数字，价值在于边界划分（如子集筛选 vs 训练时采样、数据集构造 vs 查询时检索）和源链接决策矩阵。", "key_points": ["三层框架（Data Substrates / Creation & Selection / Ingestion Strategies）+ 4 个趋势，覆盖 pretraining、post-training、reasoning、safety、agentic 五阶段，全程无任何量化指标，只有边界划分与决策矩阵", "仓库 github.com/raojay7/Awesome-LLMs-Data-AI 提供按层分类的论文索引，接入成本为零，可直接映射到自家流水线：语料层、SFT 样本构造层、RAG 检索层分别对照检查", "纯定性综述且无金融领域数据，未涉及交易成本、标签泄漏或时点一致性；把推荐方法直接搬到日频因子挖掘会踩未来函数和低频标签稀疏的坑，需自行补做样本外与成本测试"], "quant_relevance": "研究工具 / 工作流提效；数据工程 —— 给自建 LLM 量化流水线提供一套可对照的数据决策清单，能明确指出「该换检索策略还是该重采样训练集」这类边界问题。", "possible_use_case": "拿该框架做一次自建 LLM 因子流水线的数据审计：底座层列出可用语料（公告、财报、研报、行情快照）与可执行环境；构造筛选层对比「按因子表达式回测得分筛 SFT 样本」与「训练时按难度采样」两种方案；摄取层区分因子库 RAG 检索与候选表达式推理时重排；再用决策矩阵中的失效模式清单逐条排查标签泄漏。", "limitations": "纯定性综述，原文未提供任何精度、夏普、样本量或成本数字，摘要基于定性描述；不涉及金融时序数据、交易成本与标签构造；agentic 段落讨论的可执行环境多为代码/工具环境，与回测环境的时点约束不同；引用文献的结论由第三方给出，未做独立复核。", "read_priority": "中", "key_figures_md": "- **Figure 1（三层框架总览图，原图见 HTML 版）**：Data Substrates / Data Creation and Selection / Data Ingestion Strategies 三层框架及其在 pretraining–post-training–reasoning–safety–agent 五阶段中的落点\n- **决策矩阵（Source-linked decision matrices，散见各章）**：逐层的适用条件、权衡与失效模式对照表，每个条目附原始论文链接\n- [原文图表（HTML版）](https://arxiv.org/html/2612.34128)", "relevance_score": 6.6, "novelty_score": 9.565, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 7.5, "final_score": 7.193, "display_title": "大模型、优化、人工智能研究论文", "tldr": "把 LLM 全生命周期数据决策拆成「数据底座 / 数据构造与筛选 / 数据摄取」三层框架并配决策矩阵，附开源仓库，可直接用来设计 LLM 因子挖掘与研报生成流水线的数据环节", "core_value": "对你的量化工作帮助：把它拆成一个量化大模型 / 智能体复现任务，先验证大模型、优化、人工智能是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["三层框架（Data Substrates / Creation & Selection / Ingestion Strategies）+ 4 个趋势，覆盖 pretraining、post-training、reasoning、safety、agentic 五阶段，全程无任何量化指标，只有边界划分与决策矩阵", "仓库 github.com/raojay7/Awesome-LLMs-Data-AI 提供按层分类的论文索引，接入成本为零，可直接映射到自家流水线：语料层、SFT 样本构造层、RAG 检索层分别对照检查", "纯定性综述且无金融领域数据，未涉及交易成本、标签泄漏或时点一致性；把推荐方法直接搬到日频因子挖掘会踩未来函数和低频标签稀疏的坑，需自行补做样本外与成本测试"], "reference_url": "http://arxiv.org/abs/2612.34128v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "量化大模型 / 智能体", "priority_label": "中", "source_type_label": "论文"}, {"id": "6b590d620e4fe513a435303576b9be19d85f335ea2049159ecf07b502e9e24bd", "source": "arXiv", "source_type": "paper", "title": "Many Model Thinkers: Evaluating LLM Decision-Making using Multiple Points of View", "url": "http://arxiv.org/abs/2612.35294v1", "authors": ["Alexander Kvalvaag", "Viacheslav Nikolaichuk", "Petra Galuščáková"], "published_at": "2026-12-21", "collected_at": "2026-12-23T03:06:56Z", "raw_text": "Complex decision-making requires weighing trade-offs from multiple perspectives. While recent Large Language Models (LLMs) have shown impressive reasoning capabilities, it remains unclear whether they can apply structured cognitive frameworks - Mental Models~(MMs) - to guide their decisions, and whether combining multiple MMs improves their outputs. We construct a novel dataset of 40 decision-making scenarios and evaluate ten LLMs with zero, one, or two MMs supplied in the prompt. Crucially, in a human evaluation of four LLMs on 20 challenging questions, prompting with two MMs yields higher scores than one or none for every LLM, and outperforms a generic ``think hard'' baseline. Although the differences are small and not tested for significance, this suggests that LLMs can combine multiple points of view, and that doing so can improve their decisions.", "abstract": "Complex decision-making requires weighing trade-offs from multiple perspectives. While recent Large Language Models (LLMs) have shown impressive reasoning capabilities, it remains unclear whether they can apply structured cognitive frameworks - Mental Models~(MMs) - to guide their decisions, and whether combining multiple MMs improves their outputs. We construct a novel dataset of 40 decision-making scenarios and evaluate ten LLMs with zero, one, or two MMs supplied in the prompt. Crucially, in a human evaluation of four LLMs on 20 challenging questions, prompting with two MMs yields higher scores than one or none for every LLM, and outperforms a generic ``think hard'' baseline. Although the differences are small and not tested for significance, this suggests that LLMs can combine multiple points of view, and that doing so can improve their decisions.", "content_hash": "e7ae02310dc1d4c0ae7cce23314d7a9a232267f791aa7a3df76bf19311ce510b", "category": "LLM / Agents for Quant", "tags": ["dataset", "llm", "prompt", "reasoning"], "language": "en", "metadata": {"arxiv_categories": ["cs.AI"]}, "one_line_summary": "在提示词中给 LLM 同时提供两个心智模型（Mental Model），在 20 道困难决策题上击败「think hard」基线，但差异未达显著", "technical_summary": "问题：LLM 能否真正调用结构化认知框架（Mental Models）来权衡多视角取舍，多模型叠加是否优于单模型。方法：构建 40 个决策场景的新数据集，对 10 个 LLM 分别注入 0 个、1 个、2 个心智模型进行零样本提示，另设通用「think hard」作为强基线；再从中挑出 4 个 LLM 在 20 道困难问题上做人工评分。结果：4 个模型在使用 2 个心智模型时的得分全部高于使用 1 个或 0 个，也高于「think hard」基线；但作者明确说明差距很小，且未报告显著性检验，也没有给出任何下游交易或预测指标。", "key_points": ["数据规模为 40 个决策场景、10 个 LLM、人工评测 4 个模型 × 20 道困难题，双心智模型提示在所有被评模型上都优于单模型、无模型和「think hard」基线", "接入成本几乎为零：只是在系统提示里塞入两个结构化认知框架，不需微调、不需额外数据管线，可直接移植到现有的 LLM 因子挖掘或投研问答 agent 做 A/B 对照", "样本量仅 20 题 × 4 模型的人工打分，作者自己承认差异很小且未做显著性检验，无置信区间、无评分者一致性指标，更没有任何金融场景数据，结论容易受评分者主观影响"], "quant_relevance": "研究工具 / 工作流提效（LLM agent 的提示工程与决策质量）；间接作用于交易/风控 agent 的推理链设计", "possible_use_case": "在现有的 LLM 因子生成 agent 里做一次内部 A/B：同一批因子生成任务分别用「单角色提示」和「双心智模型提示」（例如同时以「统计套利研究员」与「首席风险官」视角输出）对比，用后续 IC / 回测夏普检验是否真有增益，而非只靠人工打分。", "limitations": "原文未给出任何金融领域实验，题目是通用决策场景；核心结论基于 20 道题的人工评分，差异未做显著性检验，且缺少评分者间一致性和盲评细节；未提供代码和数据集获取方式，复现性不明；提供给本摘要的文本中未包含具体图表信息（原图见 https://arxiv.org/html/2612.35294），key_figures 置空，需自行查看原文核对；将心智模型提示迁移到量化 agent 时，增益是否体现在 IC、夏普等硬指标上完全未经检验。", "read_priority": "低", "key_figures_md": "", "relevance_score": 6.6, "novelty_score": 9.565, "academic_score": 9.579, "discussion_score": 2.0, "actionable_score": 7.5, "final_score": 7.13, "display_title": "大模型研究论文", "tldr": "在提示词中给 LLM 同时提供两个心智模型（Mental Model），在 20 道困难决策题上击败「think hard」基线，但差异未达显著", "core_value": "对你的量化工作帮助：把它拆成一个量化大模型 / 智能体复现任务，先验证大模型是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["数据规模为 40 个决策场景、10 个 LLM、人工评测 4 个模型 × 20 道困难题，双心智模型提示在所有被评模型上都优于单模型、无模型和「think hard」基线", "接入成本几乎为零：只是在系统提示里塞入两个结构化认知框架，不需微调、不需额外数据管线，可直接移植到现有的 LLM 因子挖掘或投研问答 agent 做 A/B 对照", "样本量仅 20 题 × 4 模型的人工打分，作者自己承认差异很小且未做显著性检验，无置信区间、无评分者一致性指标，更没有任何金融场景数据，结论容易受评分者主观影响"], "reference_url": "http://arxiv.org/abs/2612.35294v1", "report_sections": ["ai_quant_tools"], "report_section_labels": ["AI 量化工具"], "category_label": "量化大模型 / 智能体", "priority_label": "低", "source_type_label": "论文"}, {"id": "56b5080c7cac12b209e701baa7e4ca06807f8dcc349e8ca240c1d3bc9a4e4360", "source": "arXiv", "source_type": "paper", "title": "Learning to Filter and Control: A Deep FBSDE Approach to Partial Information", "url": "http://arxiv.org/abs/2612.32551v1", "authors": ["Bilal Saleh Husain", "Sebastian Jaimungal"], "published_at": "2026-12-19", "collected_at": "2026-12-23T03:06:22Z", "raw_text": "Stochastic control problems with latent factors arise naturally in many applications involving decision-making under uncertainty, yet they often do not admit closed-form optimal strategies. Moreover, when the state space is high-dimensional, or when the filter has no closed form, approximating optimal controls often proves challenging. Here, we propose a deep learning method that scales well with dimension and can handle settings where no closed-form filters are available. In our approach, a recurrent neural network first learns the filter from simulated paths of the latent factor and the observations. We then use a deep Picard iteration to solve the forward-backward stochastic differential equation that characterizes the optimal control, with the learned filter in place of the exact one. We test the method on two classes of control problems with latent information: multi-asset optimal execution, with both linear and nonlinear filters, and portfolio selection. Through extensive numerical experiments with up to $50$ assets, we demonstrate that the learned policies are close to optimal, with mean relative control errors below 2.5\\% and estimated mean relative value losses below 0.05\\%.", "abstract": "Stochastic control problems with latent factors arise naturally in many applications involving decision-making under uncertainty, yet they often do not admit closed-form optimal strategies. Moreover, when the state space is high-dimensional, or when the filter has no closed form, approximating optimal controls often proves challenging. Here, we propose a deep learning method that scales well with dimension and can handle settings where no closed-form filters are available. In our approach, a recurrent neural network first learns the filter from simulated paths of the latent factor and the observations. We then use a deep Picard iteration to solve the forward-backward stochastic differential equation that characterizes the optimal control, with the learned filter in place of the exact one. We test the method on two classes of control problems with latent information: multi-asset optimal execution, with both linear and nonlinear filters, and portfolio selection. Through extensive numerical experiments with up to $50$ assets, we demonstrate that the learned policies are close to optimal, with mean relative control errors below 2.5\\% and estimated mean relative value losses below 0.05\\%.", "content_hash": "452420ac78dd3ef809ca56044c2fbe4b62d4b53eba15b34490dd729dd0be636e", "category": "Machine Learning for Finance", "tags": ["deep learning", "execution", "factor", "neural", "portfolio"], "language": "en", "metadata": {"arxiv_categories": ["q-fin.MF", "cs.LG", "math.OC", "math.PR"]}, "one_line_summary": "用 RNN 学习隐状态滤波，再以深度 Picard 迭代求解 FBSDE，在 50 资产最优执行与组合选择上平均相对控制误差低于 2.5%", "technical_summary": "在带隐因子的部分信息随机控制中，最优控制一般没有闭式解，状态空间高维或滤波无闭式时更难近似。方法分两步：第一步用循环神经网络从隐因子与观测的模拟路径中学习滤波器，输出当前信息集下的后验估计；第二步用深度 Picard 迭代求解刻画最优控制的前向-后向随机微分方程（FBSDE），并用学到的滤波替代精确滤波。测试覆盖两类问题：多资产最优执行（线性滤波与非线性滤波两种设定）和组合选择，资产数最多扩展到 50。数值结果显示学到的策略接近最优：平均相对控制误差低于 2.5%，估计的平均相对价值损失低于 0.05%。", "key_points": ["RNN 学滤波器配合深度 Picard 迭代解 FBSDE，50 个资产时控制误差低于 2.5%。", "需要隐因子与观测的模拟路径；当滤波器没有闭式解时可直接替换现有求解，复现难度中等。", "结论全部来自模拟数据，未用真实盘口或成交数据；50 维以外表现与滤波器误设风险未知。"], "quant_relevance": "执行 / 交易成本：在隐流动性、隐冲击状态不可观测时近似得到最优执行策略；组合构建 / 权重优化：在无闭式滤波的高维组合选择中给出可计算的权重映射。", "possible_use_case": "把现有最优执行模块中的隐流动性或隐冲击状态改为 RNN 学到的滤波，再用深度 Picard 迭代求解 FBSDE 得到下单速率曲线，在 50 只股票的等权股票池的仿真撮合环境中与 TWAP、VWAP 对比，重点看冲击成本与尾部滑点。", "limitations": "全部实验基于模拟路径，没有真实 LOBSTER 或撮合数据验证，价值损失低于 0.05% 是相对该模拟模型的理论最优值，而非相对实际成交的收益；结果依赖隐因子与观测生成模型的设定正确，滤波器误设时误差如何传播未量化；未讨论 Picard 迭代在 50 资产以上的计算成本与收敛性，也无交易费用、冲击的非线性真实校准；学到的滤波与 FBSDE 求解串联，错误累积未做敏感性分析；提供文本中没有代码仓库和图表编号，复现相关数值前需先自行实现。", "read_priority": "中", "key_figures_md": "- **Figure（原文 HTML 版）**：提供的文本只有摘要，未包含图表编号；原图（不同资产数量下控制误差与价值损失的收敛曲线）需在 https://arxiv.org/html/2612.32551 查看\n- [原文图表（HTML版）](https://arxiv.org/html/2612.32551)", "relevance_score": 6.1, "novelty_score": 9.149, "academic_score": 10.0, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 6.76, "display_title": "深度学习、交易执行、因子、组合研究论文", "tldr": "用 RNN 学习隐状态滤波，再以深度 Picard 迭代求解 FBSDE，在 50 资产最优执行与组合选择上平均相对控制误差低于 2.5%", "core_value": "对你的量化工作帮助：把它拆成一个金融机器学习复现任务，先验证深度学习、交易执行、因子、组合是否真的带来样本外提升，再检查交易成本、数据泄漏和换手约束。", "key_points_list": ["RNN 学滤波器配合深度 Picard 迭代解 FBSDE，50 个资产时控制误差低于 2.5%。", "需要隐因子与观测的模拟路径；当滤波器没有闭式解时可直接替换现有求解，复现难度中等。", "结论全部来自模拟数据，未用真实盘口或成交数据；50 维以外表现与滤波器误设风险未知。"], "reference_url": "http://arxiv.org/abs/2612.32551v1", "report_sections": ["deep_learning_quant"], "report_section_labels": ["深度学习量化未来"], "category_label": "金融机器学习", "priority_label": "中", "source_type_label": "论文"}, {"id": "298130c0cc5cadde5034a12034336dfb6362145768b625a5f6cd30d265fa27ac", "source": "The Block", "source_type": "crypto_news", "title": "Strategy’s Saylor warns against rushing Bitcoin’s quantum upgrade, Ethereum OG moves $152 million, and more", "url": "https://www.theblock.co/newsletters/the-daily/2026-12-21-strategys-saylor-bitcoin-quantum-upgrade-ethereum-og-moves-152-million-more-crypto-news-456446", "authors": [], "published_at": "2026-12-22", "collected_at": "2026-12-23T03:23:14Z", "raw_text": "In today's newsletter, Saylor says cracking Bitcoin keys would take 4 quadrillion years; Ethereum OG moves $152 million in ETH after six years; and more.", "abstract": "In today's newsletter, Saylor says cracking Bitcoin keys would take 4 quadrillion years; Ethereum OG moves $152 million in ETH after six years; and more.", "content_hash": "ddf3e01467da75eb4cc0d04cb12a8b0043298fdc6f38f4809d946a43b9ce1851", "category": "Crypto Quant", "tags": ["bitcoin", "ethereum"], "language": "en", "metadata": {"feed_url": "https://www.theblock.co/rss.xml"}, "one_line_summary": "Saylor 称破解比特币私钥需 4000 万亿年，以太坊老地址沉睡 6 年后转出 1.52 亿美元 ETH", "technical_summary": "当日市场焦点有两条：一是 MicroStrategy 的 Saylor 公开反对仓促推进比特币的抗量子升级，理由是破解比特币私钥按现有估算需要约 4000 万亿年，激进改造协议反而引入新的迁移和共识风险；二是一个休眠 6 年的以太坊早期地址转出价值 1.52 亿美元的 ETH，属于典型的 OG 级巨鲸苏醒事件。前者影响比特币长期安全叙事的定价与协议路线图节奏，后者是链上监控系统会立即触发的供给异动信号。", "key_points": ["Saylor 给出 4000 万亿年破解私钥估算，反对比特币为避免量子风险而仓促升级协议；同期以太坊 OG 地址休眠 6 年后转出 1.52 亿美元 ETH。", "巨鲸苏醒可立即接入链上监控：将转出地址与交易所热钱包、OTC 结算地址做关联，作为 ETH 短期抛压观察指标。", "Saylor 的估算未公开量子比特规模与算法资源假设，属个人观点；原文仅为 newsletter 摘要，巨鲸转账的真实目的（充值/内部整理/OTC）无法区分。"], "quant_relevance": "风险建模（量子威胁叙事的长期定价）+ 数据工程/链上信号（巨鲸地址苏醒与转账监测）", "possible_use_case": "把该以太坊 OG 转出地址及其关联地址加入链上监控白名单，跟踪后续是否分批转入 CEX 热钱包——若确认流入交易所，可作为 ETH 日内偏空信号；同时把「量子抗性升级」话题列入 BTC 长期风险因子的季度复盘项。", "limitations": "原文只有两句话摘要，没有完整报道细节；Saylor 的 4000 万亿年数字未说明是何种量子计算机资源模型下的估算，不能直接用于风险定价；巨鲸转账方向与最终归属地未知，链上数据本身无法判断买入还是卖出意图；这是即时新闻线索，需配合交易所净流入数据验证后才能用于决策。", "read_priority": "高", "key_figures_md": "", "relevance_score": 5.4, "novelty_score": 9.78, "academic_score": 5.691, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.63, "display_title": "量子加密市场新闻情报", "tldr": "Saylor 称破解比特币私钥需 4000 万亿年，以太坊老地址沉睡 6 年后转出 1.52 亿美元 ETH", "core_value": "对你的量化工作帮助：围绕量子补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["Saylor 给出 4000 万亿年破解私钥估算，反对比特币为避免量子风险而仓促升级协议；同期以太坊 OG 地址休眠 6 年后转出 1.52 亿美元 ETH。", "巨鲸苏醒可立即接入链上监控：将转出地址与交易所热钱包、OTC 结算地址做关联，作为 ETH 短期抛压观察指标。", "Saylor 的估算未公开量子比特规模与算法资源假设，属个人观点；原文仅为 newsletter 摘要，巨鲸转账的真实目的（充值/内部整理/OTC）无法区分。"], "reference_url": "https://www.theblock.co/newsletters/the-daily/2026-12-21-strategys-saylor-bitcoin-quantum-upgrade-ethereum-og-moves-152-million-more-crypto-news-456446", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "c10d89487dfee3e0230ea39740351b9354a5c5dd8b2ce5df48c15794418296d9", "source": "CoinDesk", "source_type": "crypto_news", "title": "Circle bets on booming crypto-style trading of stocks, oil with $300 million Variational deal", "url": "https://www.coindesk.com/business/2026/12/22/circle-bets-on-booming-crypto-style-trading-of-stocks-oil-with-usd300-million-variational-deal", "authors": [], "published_at": "2026-12-22", "collected_at": "2026-12-23T03:23:14Z", "raw_text": "The stablecoin issuer is betting on growing demand for around-the-clock trading of derivatives linked to stocks, commodities and currencies as it diversifies beyond USDC.", "abstract": "The stablecoin issuer is betting on growing demand for around-the-clock trading of derivatives linked to stocks, commodities and currencies as it diversifies beyond USDC.", "content_hash": "1cad98dbba08b2976a108a4f6ea7ca1d4a07c69e492a4797f9ab2bf77dfc25b2", "category": "Crypto Quant", "tags": ["crypto", "derivatives"], "language": "en", "metadata": {"feed_url": "https://www.coindesk.com/arc/outboundfeeds/rss/"}, "one_line_summary": "Circle 以 3 亿美元收购/合作 Variational，押注全天候股票与大宗商品衍生品链上交易，为 USDC 打开非加密标的的结算场景", "technical_summary": "Circle 作为 USDC 发行方，正把业务从纯稳定币扩展到衍生品结算与交易基础设施，核心动作是与 Variational 达成的 3 亿美元规模交易。押注方向是「加密式」的全天候（24/7）交易——把股票、大宗商品、外汇等传统资产的衍生品搬到链上连续交易。对量化而言关键含义是：传统资产在链上出现连续撮合市场，会带来新的跨市场价差、资金费率、以及传统休市时段（隔夜、周末）的定价缺口，这些都是可捕捉的统计套利与做市机会。", "key_points": ["Circle 与 Variational 达成 3 亿美元规模交易，押注股票、商品、外汇衍生品的 24/7 链上交易，同时为 USDC 寻找稳定币之外的第二增长曲线", "传统资产的全天候链上衍生品市场一旦成型，将产生周末/隔夜定价缺口、链上与 CME 的基差、资金费率等可量化信号，做市与跨所套利策略可直接切入", "原文仅有标题与导语，未披露交易结构（股权收购还是投资）、标的品种清单、上线时间表与监管牌照安排，实际落地节奏和可交易深度均不确定"], "quant_relevance": "执行 / 交易成本；因子 / alpha 信号", "possible_use_case": "可作为「链上股票/商品永续合约 vs CME/现货」基差策略的前置信号跟踪：先监控 Variational 的上线时间表、支持标的和深度，一旦有成交量，就建立周末与隔夜时段的基差回归因子。", "limitations": "原文为极短的新闻稿式报道，除 3 亿美元金额外无任何业务细节、时间表或监管信息，无法判断是收购、投资还是合作协议；链上传统资产衍生品涉及证券法管辖权问题，落地可能大幅延期；该市场规模和流动性尚未验证，早期深度可能不足以支撑量化策略；这是媒体报道，具体条款需以官方公告核实。", "read_priority": "高", "key_figures_md": "", "relevance_score": 4.9, "novelty_score": 9.78, "academic_score": 5.713, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.483, "display_title": "加密资产加密市场新闻情报", "tldr": "Circle 以 3 亿美元收购/合作 Variational，押注全天候股票与大宗商品衍生品链上交易，为 USDC 打开非加密标的的结算场景", "core_value": "对你的量化工作帮助：围绕加密资产补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["Circle 与 Variational 达成 3 亿美元规模交易，押注股票、商品、外汇衍生品的 24/7 链上交易，同时为 USDC 寻找稳定币之外的第二增长曲线", "传统资产的全天候链上衍生品市场一旦成型，将产生周末/隔夜定价缺口、链上与 CME 的基差、资金费率等可量化信号，做市与跨所套利策略可直接切入", "原文仅有标题与导语，未披露交易结构（股权收购还是投资）、标的品种清单、上线时间表与监管牌照安排，实际落地节奏和可交易深度均不确定"], "reference_url": "https://www.coindesk.com/business/2026/12/22/circle-bets-on-booming-crypto-style-trading-of-stocks-oil-with-usd300-million-variational-deal", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "高", "source_type_label": "加密市场新闻"}, {"id": "721a8d0fe43d0c7f1af26e71a5a03b08af7c4363c3f7c1fdfe8f959a5175e690", "source": "CoinTelegraph", "source_type": "crypto_news", "title": "Gemini expands prediction market business as crypto trading slows", "url": "https://cointelegraph.com/news/gemini-expands-prediction-market-business-crypto-trading-slows?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "authors": [], "published_at": "2026-12-22", "collected_at": "2026-12-23T03:23:14Z", "raw_text": "Gemini’s derivatives clearinghouse will serve its first external exchange in January, replacing a Polymarket-owned clearing provider.", "abstract": "Gemini’s derivatives clearinghouse will serve its first external exchange in January, replacing a Polymarket-owned clearing provider.", "content_hash": "ac3dfb712f7d9081f07439c7b7892efebfed16927454f4dd909be5595bf43551", "category": "Crypto Quant", "tags": ["crypto", "derivatives"], "language": "en", "metadata": {"feed_url": "https://cointelegraph.com/rss"}, "one_line_summary": "Gemini 衍生品清算所 1 月起承接首个外部交易所，替换 Polymarket 旗下清算商，预测市场清算格局生变", "technical_summary": "加密现货交易量放缓的背景下，Gemini 把重心从现货交易扩张到预测市场业务，通过自有的衍生品清算所（derivatives clearinghouse）提供第三方清算服务。该清算所将在 1 月接入首个外部交易所客户，接管原本由 Polymarket 旗下一家清算服务商承担的清算职能。对交易者而言，变化点是清算对手方与保证金、结算接口的迁移；对预测市场赛道而言，意味着清算环节从单平台自营走向第三方外包，市场结构出现新的分工层级。", "key_points": ["Gemini 衍生品清算所 1 月起服务首个外部交易所，替换 Polymarket 旗下清算服务商", "预测市场做市商需重新对接清算接口与保证金规则，1 月上线节点前后价差可能异常", "原文仅两句话，未披露清算所名称、合约类型、费率与外接交易所，无法定量评估影响"], "quant_relevance": "执行 / 交易成本（清算与结算路径变更）；市场微观结构（预测市场做市与保证金机制）", "possible_use_case": "把「预测市场清算商切换」这类基础设施事件加入日历事件流，在 1 月节点前后监控预测市场合约买卖价差与盘口深度变化，用作预测市场做市策略的临时降杠杆或扩大报价价差的触发条件。", "limitations": "原文为两句话的重复摘要，未给出清算所名称、上线交易所、合约品类、费率与生效日期（仅「1 月」），也无任何交易量或市场规模数据；来源为单一媒体报道，需等待 Gemini 官方公告或交易所侧的清算规则文件确认后才能用于建模假设。", "read_priority": "中", "key_figures_md": "", "relevance_score": 4.9, "novelty_score": 9.78, "academic_score": 5.666, "discussion_score": 2.0, "actionable_score": 4.5, "final_score": 5.476, "display_title": "加密资产加密市场新闻情报", "tldr": "Gemini 衍生品清算所 1 月起承接首个外部交易所，替换 Polymarket 旗下清算商，预测市场清算格局生变", "core_value": "对你的量化工作帮助：围绕加密资产补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["Gemini 衍生品清算所 1 月起服务首个外部交易所，替换 Polymarket 旗下清算服务商", "预测市场做市商需重新对接清算接口与保证金规则，1 月上线节点前后价差可能异常", "原文仅两句话，未披露清算所名称、合约类型、费率与外接交易所，无法定量评估影响"], "reference_url": "https://cointelegraph.com/news/gemini-expands-prediction-market-business-crypto-trading-slows?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "加密资产量化", "priority_label": "中", "source_type_label": "加密市场新闻"}, {"id": "bf635714f8873b776e2485866a426f8902f33db2e37d977e44a9216689c09c37", "source": "CoinTelegraph", "source_type": "crypto_news", "title": "Stacks moves up post-quantum upgrade target to Q1 2027", "url": "https://cointelegraph.com/news/stacks-quantum-resistant-bitcoin-transactions-q1-2027?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "authors": [], "published_at": "2026-12-22", "collected_at": "2026-12-23T03:23:14Z", "raw_text": "Stacks Labs is targeting a February mainnet launch for a vault that requires a second, quantum-resistant signature for withdrawals.", "abstract": "Stacks Labs is targeting a February mainnet launch for a vault that requires a second, quantum-resistant signature for withdrawals.", "content_hash": "32f0775c09f378455193aa9eca328e3d6bc3d7d0d59848c8a2d9c47da9abdae9", "category": "Alpha / Factor Research", "tags": [], "language": "en", "metadata": {"feed_url": "https://cointelegraph.com/rss"}, "one_line_summary": "Stacks 把抗量子升级提前到 2027 年 Q1，计划 2 月上线双签名提款金库，为 BTC L2 量子风险叙事提供催化剂", "technical_summary": "比特币的 ECDSA 签名在足够强的量子计算机下存在被破解的理论风险，Stacks 作为比特币二层想提前把这条风险写进提款流程：用户提款时需要提供第二道抗量子签名，形成双签名金库。Stacks Labs 把主网上线目标定在 2027 年 2 月，即 Q1 2027 窗口，属于对比特币生态「后量子迁移」的抢先占位。原文只给到路线图时间点和金库机制描述，未披露签名算法选型、审计状态、代码仓库或测试网数据。对量化交易者的实际含义是：STX 多了一条 2027 年 2 月的事件日历锚点，以及一条「量子安全」主题叙事的可选交易标的。", "key_points": ["Stacks Labs 将抗量子金库主网上线目标设为 2027 年 2 月（Q1 2027），提款需额外一道抗量子签名，形成双签名结构。", "对 STX 可建立事件驱动跟踪：把 2027 年 2 月主网日、测试网上线、审计披露作为三个可交易节点，观察 STX/BTC 相对强弱。", "原文仅两句话，无签名算法、审计机构、代码仓库和测试网数据；目标时间曾发生调整，2027 年 Q1 存在延期或降级风险，且量子威胁本身时间表不确定。"], "quant_relevance": "风险建模 + 事件驱动信号（STX/BTC 相对强弱、量子安全主题轮动）；对已有 BTC 托管或 L2 敞口的组合，属于长周期技术风险变量，不是当期价格因子。", "possible_use_case": "可作为 STX 事件驱动信号的日历事件标记：在事件驱动数据库中登记 2027 年 2 月为抗量子金库主网目标日，配合测试网上线和第三方审计公告做事件窗口收益统计，并跟踪 STX/BTC 比价与比特币 L2 同板块相对表现。", "limitations": "内容为 CoinTelegraph 短讯，正文仅两句，未给出签名算法（如是否采用格密码方案）、审计方、代码地址或测试网时间；目标是 2027 年 Q1，距发布两年以上，路线图不确定性极高；未说明对 STX 质押、手续费或代币需求的影响，无法量化估值；单一来源、无独立验证，且这是路线图声明而非已上线产品，不能作为基本面结论使用。", "read_priority": "中", "key_figures_md": "", "relevance_score": 3.0, "novelty_score": 9.78, "academic_score": 5.664, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 5.306, "display_title": "量子加密市场新闻情报", "tldr": "Stacks 把抗量子升级提前到 2027 年 Q1，计划 2 月上线双签名提款金库，为 BTC L2 量子风险叙事提供催化剂", "core_value": "对你的量化工作帮助：围绕量子补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["Stacks Labs 将抗量子金库主网上线目标设为 2027 年 2 月（Q1 2027），提款需额外一道抗量子签名，形成双签名结构。", "对 STX 可建立事件驱动跟踪：把 2027 年 2 月主网日、测试网上线、审计披露作为三个可交易节点，观察 STX/BTC 相对强弱。", "原文仅两句话，无签名算法、审计机构、代码仓库和测试网数据；目标时间曾发生调整，2027 年 Q1 存在延期或降级风险，且量子威胁本身时间表不确定。"], "reference_url": "https://cointelegraph.com/news/stacks-quantum-resistant-bitcoin-transactions-q1-2027?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "阿尔法 / 因子研究", "priority_label": "中", "source_type_label": "加密市场新闻"}, {"id": "2358e954118d3aecc520f3416c9a9c7c97a9394d7ff471ec0cde41c5e3deed38", "source": "The Block", "source_type": "crypto_news", "title": "BitGo shares jump 8% after court orders Galaxy Digital to pay $100 million over failed merger", "url": "https://www.theblock.co/news/regulation/2026-12-22-bitgo-court-orders-galaxy-pay-100-million-456490", "authors": [], "published_at": "2026-12-22", "collected_at": "2026-12-23T03:23:14Z", "raw_text": "Galaxy terminated the acquisition deal in August 2022, citing BitGo's failure to deliver compliant audited financial statements.", "abstract": "Galaxy terminated the acquisition deal in August 2022, citing BitGo's failure to deliver compliant audited financial statements.", "content_hash": "1145759f496f8a8dffa4270f3695d45d63134bf796123d03bbe5a1a6d8427f51", "category": "Alpha / Factor Research", "tags": [], "language": "en", "metadata": {"feed_url": "https://www.theblock.co/rss.xml"}, "one_line_summary": "法院判 Galaxy Digital 因 2022 年 8 月终止并购向 BitGo 赔付 1 亿美元，BitGo 股价单日涨 8%", "technical_summary": "Galaxy Digital 在 2022 年 8 月以 BitGo 未能交付合规审计财务报表为由终止收购，BitGo 随后提起诉讼。法院判决 Galaxy Digital 赔付 1 亿美元，BitGo 股价当日上涨 8%。该判决的影响集中在两家公司的现金流与法律费用上，不改变加密市场价格结构或订单簿流动性；对事件驱动策略来说，这是并购终止后仍可追索赔偿的典型案例，可以用来给并购套利模型中的「交易破裂赔偿概率」重新定价。", "key_points": ["Galaxy Digital 被判向 BitGo 赔付 1 亿美元，原因是其在 2022 年 8 月单方终止收购；BitGo 股价当日涨 8%。", "并购套利与事件驱动策略可以把「交易终止后的违约赔偿责任」作为独立收益来源来定价，并据此调整利差模型。", "原文只给出一句判决结果，未披露赔偿计算依据、上诉安排，也未说明是否影响 Galaxy Digital 当期损益和资产负债表，因此交易方向仍需等待后续公告确认。"], "quant_relevance": "风险建模 / 事件驱动 alpha 信号", "possible_use_case": "在加密事件驱动组合中，把 Galaxy Digital、BitGo 相关标的加入公告日事件窗口（判决日 T+0 至 T+2 ），将 8% 的冲击幅度作为个股新闻冲击模型的基准值；并完善并购套利模型的「终止条款与赔偿敞口」字段。", "limitations": "新闻原文仅两句话重复陈述同一事实，没有判决书细节、赔偿会计处理与上诉信息；股价 8% 的波动也可能混合了同期大盘与流动性因素，需用公告时间戳做事件研究剔除市场 beta。这是新闻事件驱动的短期冲击，不是可持续因子。", "read_priority": "高", "key_figures_md": "", "relevance_score": 3.0, "novelty_score": 9.78, "academic_score": 5.66, "discussion_score": 2.0, "actionable_score": 6.5, "final_score": 5.305, "display_title": "阿尔法 / 因子研究加密市场新闻情报", "tldr": "法院判 Galaxy Digital 因 2022 年 8 月终止并购向 BitGo 赔付 1 亿美元，BitGo 股价单日涨 8%", "core_value": "对你的量化工作帮助：围绕阿尔法 / 因子研究补充研究素材，进一步判断是否能转化成因子、回测、风控或工程任务。", "key_points_list": ["Galaxy Digital 被判向 BitGo 赔付 1 亿美元，原因是其在 2022 年 8 月单方终止收购；BitGo 股价当日涨 8%。", "并购套利与事件驱动策略可以把「交易终止后的违约赔偿责任」作为独立收益来源来定价，并据此调整利差模型。", "原文只给出一句判决结果，未披露赔偿计算依据、上诉安排，也未说明是否影响 Galaxy Digital 当期损益和资产负债表，因此交易方向仍需等待后续公告确认。"], "reference_url": "https://www.theblock.co/news/regulation/2026-12-22-bitgo-court-orders-galaxy-pay-100-million-456490", "report_sections": ["daily_news"], "report_section_labels": ["Crypto 市场每日 Top 5"], "category_label": "阿尔法 / 因子研究", "priority_label": "高", "source_type_label": "加密市场新闻"}], "source_stats": {"arXiv": 6, "The Block": 2, "CoinDesk": 1, "CoinTelegraph": 2}, "category_counts": {"Alpha / Factor Research": 3, "Options / Volatility": 1, "Machine Learning for Finance": 2, "LLM / Agents for Quant": 2, "Crypto Quant": 3}, "section_counts": {"ai_quant_tools": 5, "deep_learning_quant": 1, "daily_news": 5}, "sections": [{"key": "deep_learning_quant", "label": "深度学习量化未来", "description": "技术主线：深度学习、强化学习、Transformer、图神经网络、表征学习、订单簿预测、金融时间序列大模型等在量化里的应用。"}, {"key": "ai_quant_tools", "label": "AI 量化工具", "description": "工具主线：能提升量化研究效率的 AI 工具、代码仓库、研究自动化、智能体、回测/数据工程工具和可接入团队工作流的基础设施。"}, {"key": "daily_news", "label": "Crypto 市场每日 Top 5", "description": "加密市场新闻主线：来自 CoinDesk、CoinTelegraph、The Block、Decrypt、Blockworks 等主流媒体当日最重要的 Crypto 市场报道。"}], "category_labels": {"Alpha / Factor Research": "阿尔法 / 因子研究", "Statistical Arbitrage": "统计套利", "Portfolio Construction": "组合构建", "Risk Management": "风险管理", "Options / Volatility": "期权 / 波动率", "Market Microstructure": "市场微观结构", "Execution / Transaction Cost": "交易执行 / 交易成本", "Machine Learning for Finance": "金融机器学习", "LLM / Agents for Quant": "量化大模型 / 智能体", "Crypto Quant": "加密资产量化", "Data Engineering": "数据工程", "Backtesting / Research Tools": "回测 / 研究工具", "Industry / Career": "行业 / 职业 / 合规", "Unclassified": "未分类"}, "priority_labels": {"High": "高", "Medium": "中", "Low": "低", "高": "高", "中": "中", "低": "低"}, "source_type_labels": {"paper": "论文", "forum": "论坛", "github": "代码仓库", "blog": "博客", "news": "新闻", "social": "社交媒体", "zhihu": "知乎", "x": "X", "quantml": "QuantML", "crypto_news": "加密市场新闻"}, "report_config": {"max_items_per_category": 5, "max_total_items": 60, "executive_brief_items": 5}}</script>
+  <script>
+    const payload = JSON.parse(document.getElementById('dashboard-data').textContent);
+    const items = payload.items || [];
+    const categoryLabels = payload.category_labels || {};
+    const priorityLabels = payload.priority_labels || {};
+    const sourceTypeLabels = payload.source_type_labels || {};
+    const state = {
+      query: '',
+      section: 'All',
+      category: 'All',
+      sort: 'score',
+      activeId: items[0]?.id || null,
+    };
+
+    const priorityRank = { High: 3, Medium: 2, Low: 1, '高': 3, '中': 2, '低': 1 };
+    const $ = (id) => document.getElementById(id);
+
+    // --- Feedback ---
+    const _feedbackStore = JSON.parse(localStorage.getItem('quant-feedback') || '{}');
+    function getFeedback(id) { return _feedbackStore[id] || 0; }
+    function setFeedback(id, signal) {
+      if (_feedbackStore[id] === signal) { delete _feedbackStore[id]; signal = 0; }
+      else { _feedbackStore[id] = signal; }
+      localStorage.setItem('quant-feedback', JSON.stringify(_feedbackStore));
+      fetch('http://localhost:8080/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, signal }),
+      }).catch(() => {});
+    }
+
+    function init() {
+      $('report-date').textContent = payload.report_date + ' - 主力源：arXiv / 知乎 / QuantML / 大型论坛 - 生成时间 ' + payload.generated_at;
+      $('metric-items').textContent = items.length;
+      $('metric-categories').textContent = new Set(items.map((item) => item.category)).size;
+      $('metric-high').textContent = items.filter((item) => priorityLabel(item.read_priority) === '高').length;
+      $('metric-avg').textContent = averageScore(items).toFixed(1);
+
+      buildSectionControls();
+      buildCategoryControls();
+      buildSourceList();
+      bindControls();
+      render();
+    }
+
+    function bindControls() {
+      $('search').addEventListener('input', (event) => {
+        state.query = event.target.value.trim().toLowerCase();
+        render();
+      });
+      $('category-select').addEventListener('change', (event) => {
+        state.category = event.target.value;
+        render();
+      });
+      $('section-select').addEventListener('change', (event) => {
+        state.section = event.target.value;
+        render();
+      });
+      $('sort-select').addEventListener('change', (event) => {
+        state.sort = event.target.value;
+        render();
+      });
+    }
+
+    function buildCategoryControls() {
+      const counts = countBy(items, 'category');
+      const categories = Object.keys(counts).sort();
+      const select = $('category-select');
+      select.innerHTML = option('All', `全部细分标签 (${items.length})`) +
+        categories.map((category) => option(category, `${categoryLabel(category)} (${counts[category]})`)).join('');
+
+      const list = $('category-list');
+      list.innerHTML = categoryButton('All', items.length) +
+        categories.map((category) => categoryButton(category, counts[category])).join('');
+
+      list.querySelectorAll('button').forEach((button) => {
+        button.addEventListener('click', () => {
+          state.category = button.dataset.category;
+          select.value = state.category;
+          if (state.category === 'All') {
+            state.section = 'All';
+            $('section-select').value = 'All';
+          }
+          render();
+        });
+      });
+    }
+
+    function buildSectionControls() {
+      const counts = payload.section_counts || {};
+      const sections = payload.sections || [];
+      const select = $('section-select');
+      select.innerHTML = option('All', `全部主线 (${items.length})`) +
+        sections
+          .filter((section) => counts[section.key])
+          .map((section) => option(section.key, `${section.label} (${counts[section.key]})`))
+          .join('');
+
+      const list = $('section-list');
+      list.innerHTML = sectionButton('All', '全部', items.length) +
+        sections
+          .filter((section) => counts[section.key])
+          .map((section) => sectionButton(section.key, section.label, counts[section.key]))
+          .join('');
+
+      list.querySelectorAll('button').forEach((button) => {
+        button.addEventListener('click', () => {
+          state.section = button.dataset.section;
+          select.value = state.section;
+          if (state.section === 'All') {
+            state.category = 'All';
+            $('category-select').value = 'All';
+          }
+          render();
+        });
+      });
+    }
+
+    function buildSourceList() {
+      const stats = payload.source_stats || {};
+      const entries = Object.entries(stats)
+        .filter(([source]) => !source.startsWith('fetched:'))
+        .sort((a, b) => b[1] - a[1]);
+      $('source-list').innerHTML = entries.length
+        ? entries.map(([source, count]) => `<li><span>${escapeHtml(source)}</span><b>${count}</b></li>`).join('')
+        : '<li><span>暂无来源统计</span><b>0</b></li>';
+    }
+
+    function render() {
+      let visible = items.filter(matchesFilters);
+      visible = sortItems(visible);
+      if (!visible.some((item) => item.id === state.activeId)) {
+        state.activeId = visible[0]?.id || null;
+      }
+
+      $('feed-title').textContent = feedTitle();
+      $('result-count').textContent = `展示 ${visible.length} 条 - 两条主线每条最多 ${payload.report_config.max_items_per_category} 条`;
+      renderSectionActive();
+      renderCategoryActive();
+      renderItems(visible);
+      renderDetail(visible.find((item) => item.id === state.activeId) || visible[0]);
+    }
+
+    function matchesFilters(item) {
+      const sectionMatch = state.section === 'All' || (item.report_sections || []).includes(state.section);
+      if (!sectionMatch) return false;
+      const categoryMatch = state.category === 'All' || item.category === state.category;
+      if (!categoryMatch) return false;
+      if (!state.query) return true;
+      const haystack = [
+        item.title,
+        item.display_title,
+        item.source,
+        item.source_type,
+        item.category,
+        categoryLabel(item.category),
+        sectionLabel(item.report_sections?.[0]),
+        sourceTypeLabel(item.source_type),
+        priorityLabel(item.read_priority),
+        item.one_line_summary,
+        item.technical_summary,
+        item.quant_relevance,
+        item.possible_use_case,
+        item.tldr,
+        item.core_value,
+        ...(item.key_points_list || []),
+        item.reference_url,
+      ].join(' ').toLowerCase();
+      return haystack.includes(state.query);
+    }
+
+    function sortItems(list) {
+      return [...list].sort((a, b) => {
+        if (state.sort === 'priority') {
+          return (priorityRank[b.read_priority] || 0) - (priorityRank[a.read_priority] || 0)
+            || b.final_score - a.final_score;
+        }
+        if (state.sort === 'source') {
+          return a.source.localeCompare(b.source) || b.final_score - a.final_score;
+        }
+        return b.final_score - a.final_score;
+      });
+    }
+
+    function renderCategoryActive() {
+      document.querySelectorAll('.category-button').forEach((button) => {
+        button.classList.toggle('active', button.dataset.category === state.category);
+      });
+    }
+
+    function renderSectionActive() {
+      document.querySelectorAll('.section-button').forEach((button) => {
+        button.classList.toggle('active', button.dataset.section === state.section);
+      });
+    }
+
+    function itemCard(item) {
+      const sec = item.report_sections?.[0] || 'other';
+      const sig = getFeedback(item.id);
+      return `
+        <article class="item ${item.id === state.activeId ? 'active' : ''}"
+                 data-id="${escapeAttr(item.id)}"
+                 data-section="${escapeAttr(sec)}">
+          <div class="item-top">
+            <h3>${escapeHtml(item.display_title || item.title)}</h3>
+            <div class="score">${Number(item.final_score).toFixed(1)}</div>
+          </div>
+          <div class="meta">
+            <span class="tag">${escapeHtml(categoryLabel(item.category))}</span>
+            <span class="tag">${escapeHtml(item.source)}</span>
+            <span class="tag">${escapeHtml(priorityLabel(item.read_priority))}</span>
+          </div>
+          ${readerFormat(item, true)}
+          <div class="feedback-row">
+            <button class="feedback-btn ${sig === 1 ? 'active-up' : ''}" data-feedback="1" title="有用">👍</button>
+            <button class="feedback-btn ${sig === -1 ? 'active-down' : ''}" data-feedback="-1" title="跳过">👎</button>
+            <span class="feedback-hint">${sig === 1 ? '已标记有用' : sig === -1 ? '已标记跳过' : ''}</span>
+          </div>
+        </article>
+      `;
+    }
+
+    function sectionGroupHeader(section, count) {
+      return `
+        <div class="section-group-header" data-section="${escapeAttr(section.key)}">
+          <span class="section-group-title">${escapeHtml(section.label)}</span>
+          <span class="section-group-count">${count} 条</span>
+        </div>
+      `;
+    }
+
+    function renderItems(visible) {
+      const container = $('items');
+      if (!visible.length) {
+        container.innerHTML = '<div class="empty">当前筛选条件下没有匹配内容。</div>';
+        return;
+      }
+
+      let html = '';
+      if (state.section === 'All') {
+        // Group by section in defined order, with a header for each group
+        const grouped = {};
+        for (const item of visible) {
+          const sec = item.report_sections?.[0] || 'other';
+          if (!grouped[sec]) grouped[sec] = [];
+          grouped[sec].push(item);
+        }
+        for (const section of (payload.sections || [])) {
+          const group = grouped[section.key];
+          if (!group || !group.length) continue;
+          html += sectionGroupHeader(section, group.length);
+          html += group.map((item) => itemCard(item)).join('');
+        }
+        // Append any items that fell into 'other' (shouldn't normally happen)
+        if (grouped['other']?.length) {
+          html += grouped['other'].map((item) => itemCard(item)).join('');
+        }
+      } else {
+        html = visible.map((item) => itemCard(item)).join('');
+      }
+
+      container.innerHTML = html;
+      container.querySelectorAll('.item').forEach((node) => {
+        node.addEventListener('click', () => {
+          state.activeId = node.dataset.id;
+          render();
+        });
+      });
+      container.querySelectorAll('.feedback-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const itemNode = btn.closest('.item');
+          setFeedback(itemNode.dataset.id, parseInt(btn.dataset.feedback, 10));
+          render();
+        });
+      });
+    }
+
+    function renderDetail(item) {
+      const detail = $('detail');
+      if (!item) {
+        detail.innerHTML = '<div class="empty">选择一条内容查看详情。</div>';
+        return;
+      }
+
+      detail.innerHTML = `
+        <h2>${escapeHtml(item.display_title || item.title)}</h2>
+        <div class="meta">
+          <span class="tag">${escapeHtml(categoryLabel(item.category))}</span>
+          <span class="tag">${escapeHtml(sourceTypeLabel(item.source_type))}</span>
+          <span class="tag">${escapeHtml(priorityLabel(item.read_priority))}</span>
+        </div>
+
+        ${readerFormat(item, false)}
+
+        <div class="detail-block">
+          <h3>评分拆解</h3>
+          <div class="breakdown">
+            ${bar('相关性', item.relevance_score)}
+            ${bar('新颖度', item.novelty_score)}
+            ${bar('学术性', item.academic_score)}
+            ${bar('讨论度', item.discussion_score)}
+            ${bar('可行动性', item.actionable_score)}
+          </div>
+        </div>
+
+      `;
+    }
+
+    function readerFormat(item, compact) {
+      const points = itemKeyPoints(item);
+      return `
+        <div class="reader-format ${compact ? 'compact' : ''}">
+          <div class="reader-block">
+            <h4>1. 这篇文章的太长不读</h4>
+            <p>${escapeHtml(item.tldr || item.one_line_summary || '')}</p>
+          </div>
+          <div class="reader-block">
+            <h4>2. 核心价值，对我量化的工作能够提供什么样的帮助</h4>
+            <p>${escapeHtml(item.core_value || '')}</p>
+          </div>
+          <div class="reader-block">
+            <h4>3. 关键核心点 / 论文或帖子摘要</h4>
+            <ol>${points.map((point) => `<li>${escapeHtml(point)}</li>`).join('')}</ol>
+          </div>
+          <div class="reader-block">
+            <h4>4. 原文链接</h4>
+            ${referenceHtml(item)}
+          </div>
+        </div>
+      `;
+    }
+
+    function itemKeyPoints(item) {
+      const points = Array.isArray(item.key_points_list)
+        ? item.key_points_list
+        : (Array.isArray(item.key_points) ? item.key_points : []);
+      const clean = points.filter(Boolean).slice(0, 3);
+      return clean.length ? clean : ['需要打开原文进一步确认方法、数据和适用边界。'];
+    }
+
+    function referenceHtml(item) {
+      const url = item.reference_url || '';
+      if (!url) return '<p>暂无可打开链接</p>';
+      return `
+        <a class="reader-reference" href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer">打开原文</a>
+        <small class="reference-url">${escapeHtml(url)}</small>
+      `;
+    }
+
+    function bar(label, value) {
+      const score = Number(value || 0);
+      const width = Math.max(0, Math.min(100, score * 10));
+      return `
+        <div class="bar">
+          <span>${label}</span>
+          <div class="bar-track"><div class="bar-fill" style="width: ${width}%"></div></div>
+          <b>${score.toFixed(1)}</b>
+        </div>
+      `;
+    }
+
+    function countBy(list, key) {
+      return list.reduce((acc, item) => {
+        acc[item[key]] = (acc[item[key]] || 0) + 1;
+        return acc;
+      }, {});
+    }
+
+    function averageScore(list) {
+      if (!list.length) return 0;
+      return list.reduce((sum, item) => sum + Number(item.final_score || 0), 0) / list.length;
+    }
+
+    function option(value, label) {
+      return `<option value="${escapeAttr(value)}">${escapeHtml(label)}</option>`;
+    }
+
+    function sectionButton(section, label, count) {
+      return `
+        <button class="category-button section-button" type="button" data-section="${escapeAttr(section)}">
+          <span>${escapeHtml(label)}</span>
+          <span class="count">${count}</span>
+        </button>
+      `;
+    }
+
+    function categoryButton(category, count) {
+      return `
+        <button class="category-button" type="button" data-category="${escapeAttr(category)}">
+          <span>${escapeHtml(category === 'All' ? '全部' : categoryLabel(category))}</span>
+          <span class="count">${count}</span>
+        </button>
+      `;
+    }
+
+    function categoryLabel(category) {
+      return categoryLabels[category] || category;
+    }
+
+    function sectionLabel(sectionKey) {
+      const section = (payload.sections || []).find((item) => item.key === sectionKey);
+      return section ? section.label : '其他';
+    }
+
+    function feedTitle() {
+      const parts = [];
+      if (state.section !== 'All') parts.push(sectionLabel(state.section));
+      if (state.category !== 'All') parts.push(categoryLabel(state.category));
+      return parts.length ? parts.join(' / ') : '今日情报';
+    }
+
+    function priorityLabel(priority) {
+      return priorityLabels[priority] || priority;
+    }
+
+    function sourceTypeLabel(sourceType) {
+      return sourceTypeLabels[sourceType] || sourceType;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function escapeAttr(value) {
+      return escapeHtml(value).replaceAll('`', '&#096;');
+    }
+
+    init();
+  </script>
+</body>
+</html>
