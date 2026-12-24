@@ -1,42 +1,41 @@
 {
-  "alpha_name": "链上永续休市溢价回归",
-  "hypothesis": "传统即期市场（COMEX 黄金、ECB 欧元/日元定盘价）休市时，链上永续没有权威现货价可锚定，做市商为规避消息风险而拉宽报价，导致零售和追涨资金以 2–6 倍的溢价成交；当外部市场重新开盘后，价格会向外部即期报价回归，因此对手盘是休市期间被迫交易的流动性需求方。",
-  "signal_logic": "数据字段：链上永续 DEX（Hyperliquid/Ostium/gTrade）的小时级 mark price（标记价）、mid price、funding rate、成交量；外部即期基准为 COMEX 黄金近月结算价，以及 ECB 欧元/日元日度定盘价（周末沿用上周五收盘价）。计算：premium_t = (mark_t − last_external_close)/last_external_close（基点）；定义休市窗口为周五 17:00 ET 至周日 18:00 ET，以及外部现货市场每日闭市时段。触发条件（以小时 bar 收盘判定）：在休市窗口内，若 |premium_t| > max(该品种过去 30 天滚动 premium 绝对中位数的 3 倍, 阈值)，其中 FX 类阈值为 5bp、黄金类阈值为 12bp；并且 funding rate 与 premium 同号，则开仓；premium>0 做空永续，premium<0 做多永续，首次触发时按信号强度分配仓位权重。平仓：premium 回归到 ±1.5bp 以内、外部市场开盘后 30 分钟、或持仓达到 12 小时（先到者为准）。只在流动性最好的 1–2 个合约上开仓，单合约仓位上限 20%。",
+  "alpha_name": "XRP主动卖盘失衡空头过滤",
+  "hypothesis": "Binance XRP永续合约中主动卖盘持续占优（30天中25天），但价格跌速与成交量萎缩显示买盘缺席而非恐慌抛售；对手盘是逢低挂单的被动做市商与抄底限价单，其无法消化持续主动卖压，因此趋势延续可被订单流失衡捕捉。",
+  "signal_logic": "数据源为 Binance USDT 永续 aggTrades 或 /futures/data/takerlongshortRatio（period=1d）和 1m K线：1) 日度主动卖盘占比 SR=1-takerBuyVol/totalVol 或 takerSellVol/(Buy+Sell)；2) 30天累计净资金流 CFI=Σ(takerBuy-takerSell)/Σ(takerBuy+takerSell)；3) 30天成交量变化 VO=Vol30d/Vol30d_prev-1。做空触发：CFI<-0.05 且 过去30天 SR>0.5 的天数≥20 且 VO<-0.20 且 30日收益<0 → 在次日00:00 UTC收盘做空，动用0.5×(1/ATR14归一化)仓位。平仓条件：7日EMA(takerBuy占比)>0.53 或 CFI 回升至0以上 或 触及 2×ATR14 止损。镜像做多：CFI>+0.05 且 成交量放大 VO>+0.20 时做多。ZEC 等杠杆拥挤标的可单独作为波动率放大子组合（新增杠杆多头+跑赢BTC时做多跨式或降低止损宽度）。",
   "data_needed": [
-    "链上永续 DEX 行情 API：Hyperliquid / Ostium / gTrade 的 mark price、mid、funding rate、成交量（小时级，2019/2022 至今）",
-    "外部即期基准：COMEX 黄金期货结算价（CME 数据或 Yahoo/FRED 代理）+ ECB 欧元/日元日度定盘价 + 各交易所休市日历",
-    "Bybit/Binance 的 XAUUSDT、EURUSDT 永续与现货价格，作为交叉验证与可交易对冲腿",
-    "链上交易记录（可选）：论文中使用的 736 万笔日元/欧元/黄金永续成交样本，用于校准休市时段成交溢价分布与滑点假设",
-    "各品种资金费率历史（dYdX/Bybit/Hyperliquid），用于检验持仓期间 carry PnL 与拥挤度过滤"
+    "Binance 合约 API：/fapi/v1/klines（XRPUSDT/其他 USDT 永续，1h/1d）",
+    "Binance 合约数据 API：/futures/data/takerlongshortRatio（period=1d/4h，主动买卖量比）与 /fapi/v1/aggTrades（逐笔主动方向）",
+    "Binance /fapi/v1/fundingRate 资金费率、/futures/data/openInterestHist 持仓量（用于ZEC拥挤度判断）",
+    "CoinGecko 或 CoinMarketCap 日度成交量，用于交叉核对成交量萎缩"
   ],
-  "backtest_approach": "资产池：链上黄金、欧元、日元永续（优先 Hyperliquid/Ostium 有最丰富历史和最深盘口的 3–5 个合约），可用 Bybit XAUUSDT、EURUSDT 永续作为对照组。时间窗口：2023-01 至 2026-12（含多个周末与节假日，休市窗口样本数 >400），使用小时 bar 并保留事件时间戳，以确保没有前视偏差（外部基准仅使用当时已发布的定盘价和收盘价）。频率：小时级信号判定，持仓周期中位数约 2–6 小时，事件驱动。成本假设：按 2–4bp 单边滑点，并使用休市窗口实测成交溢价作为额外的保守缓冲；含 funding。止损：单笔按 premium 相对触发值再扩大 50% 止损，组合层面设置 max drawdown 熔断。评估指标：净夏普（年化）、最大回撤、单笔平均 bp 收益与胜率、按休市类型（周末/每日闭市/节假日）分层的收益归因，并与“随机时段同规模交易”基准对照，做 placebo 检验。",
+  "backtest_approach": "资产池：Binance USDT 永续 XRP、BTC、ETH、SOL、DOGE、ADA、ZEC（面板做横截面稳健性，主策略 XRP 单腿）。时间窗口：2022-01-01 至 2026-12-23，日频收盘（00:00 UTC）再平衡，4h 频率做高频验证。成本：单边 taker 费 5bp + 滑点 2bp，计入资金费率现金流。止损：2×ATR14 或固定 8%。评估指标：年化收益、夏普、Sortino、最大回撤、Calmar、胜率、平均持仓天数、换手率、与买入持有和 20日动量基准的超额；并做 CFI 阈值（-0.03/-0.05/-0.08）与 30d/14d 窗口的敏感性检验及分年度稳定性检验。",
   "supporting_sources": [
     {
-      "title": "Engineered Price Integration and Locally Formed Trading: Evidence from Onchain Perpetuals",
-      "url": "http://arxiv.org/abs/2612.34649v2",
-      "why": "直接给出核心证据：736 万笔链上日元/欧元/黄金永续成交，外部即期开市时溢价中位数为 2.2/4.3/5.4bp，休市期间偏离上次外部报价扩大 2–6 倍，给出了信号阈值与效应量级依据"
+      "title": "XRP falls 19% in a month as sellers keep the upper hand on Binance",
+      "url": "https://www.coindesk.com/markets/2026/12/23/xrp-falls-19-in-a-month-as-sellers-keep-the-upper-hand-on-binance",
+      "why": "直接提供信号原型：Binance 30天中25天主动卖盘占优、月跌19%至0.75美元、成交量萎缩41%，说明订单流失衡可作方向性过滤信号，给出阈值与确认条件。"
     },
     {
-      "title": "Circle bets on booming crypto-style trading of stocks, oil with $300 million Variational deal",
-      "url": "https://www.coindesk.com/business/2026/12/22/circle-bets-on-booming-crypto-style-trading-of-stocks-oil-with-usd300-million-variational-deal",
-      "why": "说明全天候（股市和大宗商品）链上衍生品正在快速扩张，并带来资金与交易量，这会持续为“休市期间缺乏权威现货锚定”创造溢价机会"
+      "title": "Zcash outperformed bitcoin in crypto's latest bounce. That's only half the story.",
+      "url": "https://www.coindesk.com/markets/2026/12/23/zcash-outperformed-bitcoin-in-crypto-s-latest-bounce-that-s-only-half-the-story",
+      "why": "支撑杠杆拥挤度与波动率放大子模块：ZEC 逆势吸引新增杠杆押注，可用资金费率与 OI 做同样的订单流/拥挤度过滤。"
     },
     {
-      "title": "How can I test whether order-flow signals cause late entries in ES and NQ futures without look-ahead bias?",
-      "url": "https://quant.stackexchange.com/questions/87995/how-can-i-test-whether-order-flow-signals-cause-late-entries-in-es-and-nq-futures",
-      "why": "提供了无前视偏差的检验方法论清单（时间戳对齐、前向收益与成交价格口径），可直接用于本策略的休市窗口信号与成交价对齐测试"
+      "title": "Live updates: Bitcoin slips back to $47,000 as inflation data points to more rate hikes",
+      "url": "https://www.coindesk.com/tech/2026/12/23/live-updates-bitcoin-trading-near-usd47-000-ahead-of-key-inflation-data",
+      "why": "提供宏观状态变量（2027年初加息预期），用于在回测中加入 BTC 市场状态／宏观事件哑变量做分层，检验订单流信号在风险偏好收缩期的表现。"
     }
   ],
   "risk_factors": [
-    "链上永续流动性薄、盘口深度有限，休市期间滑点可能吃掉 2–6 倍溢价的大部分，并且策略依赖 Maker 成交",
-    "休市期间若外部市场出现重大消息（地缘、央行动态），价格会“不回归”而是跳空，需要设置严格止损和事件过滤",
-    "样本集中于少数链上合约，历史长度短（多数 2023 后），结论可能是少数交易所做市机制造成的结构性偏差；随着 Variational、Circle 等进入，溢价可能被压缩",
-    "链上资金费率与仓位成本在长假期间可能放大，反向持仓面临 carry 损耗"
+    "单一交易所（Binance）订单流信号存在场所依赖，做市商行为或手续费结构改变会使阈值失效",
+    "成交量萎缩同时可能意味着流动性下降，滑点与止损触发成本被低估，尤其在小市值山寨永续上",
+    "宏观加息预期驱动的普跌（如BTC回落至47000）会让所有山寨同向下跌，横截面做空信号Beta暴露高，需市场中性化处理",
+    "交易所 API 对 takerlongshortRatio 的历史深度有限，长周期回测可能需要用 aggTrades 自建，存在数据缺口与落地成本"
   ],
   "confidence": "medium",
-  "confidence_reason": "论文提供了大规模成交级证据与明确量级（bp 与 2–6 倍），逻辑清晰且可用公开 API 复现；但链上合约历史短、滑点与成交假设高度依赖实际执行，净收益可能被成本大幅侵蚀。",
-  "quick_start": "今天先做两件分钟级的准备工作：1) 用 Hyperliquid 公开 API 拉取 XAU、X 类永续合约的小时级 candles 以及 fundingHistory（例如用 POST https://api.hyperliquid.xyz/info，body 为 {\"type\":\"candleSnapshot\",\"req\":{\"coin\":\"...\",\"interval\":\"1h\",\"startTime\":...,\"endTime\":...}}），再把 CoinGecko/CME 或 Yahoo 的黄金收盘价按交易日对齐，并合并外部休市日历；2) 先写一个 30 行脚本计算 premium_bp 时序，画出“休市窗口 vs 开市窗口”的 |premium| 箱线图和触发频率表，确认效应是否存在；再决定是否继续构建回测。",
+  "confidence_reason": "信号逻辑与阈值直接来自文中可量化描述（25/30天卖盘占优、成交量-41%），数据可免费获取，但缺少长周期订单流历史与跨交易所一致性验证。",
+  "quick_start": "先跑通数据：curl 'https://fapi.binance.com/futures/data/takerlongshortRatio?symbol=XRPUSDT&period=1d&limit=500' 与 curl 'https://fapi.binance.com/fapi/v1/klines?symbol=XRPUSDT&interval=1d&limit=1500'，用 pandas 计算日度SR=1-buySellRatio/(1+buySellRatio)、30天CFI与成交量变化VO，然后按上述触发条件标记做空信号，先看信号日后5/10/20日的平均收益与胜率，再决定是否做完整回测。",
   "model": "deepseek-reasoner",
-  "date": "2026-12-23",
-  "generated_at": "2026-12-23T03:29:29Z"
+  "date": "2026-12-24",
+  "generated_at": "2026-12-24T03:16:00Z"
 }

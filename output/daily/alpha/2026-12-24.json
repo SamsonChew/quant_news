@@ -1,0 +1,41 @@
+{
+  "alpha_name": "XRP主动卖盘失衡空头过滤",
+  "hypothesis": "Binance XRP永续合约中主动卖盘持续占优（30天中25天），但价格跌速与成交量萎缩显示买盘缺席而非恐慌抛售；对手盘是逢低挂单的被动做市商与抄底限价单，其无法消化持续主动卖压，因此趋势延续可被订单流失衡捕捉。",
+  "signal_logic": "数据源为 Binance USDT 永续 aggTrades 或 /futures/data/takerlongshortRatio（period=1d）和 1m K线：1) 日度主动卖盘占比 SR=1-takerBuyVol/totalVol 或 takerSellVol/(Buy+Sell)；2) 30天累计净资金流 CFI=Σ(takerBuy-takerSell)/Σ(takerBuy+takerSell)；3) 30天成交量变化 VO=Vol30d/Vol30d_prev-1。做空触发：CFI<-0.05 且 过去30天 SR>0.5 的天数≥20 且 VO<-0.20 且 30日收益<0 → 在次日00:00 UTC收盘做空，动用0.5×(1/ATR14归一化)仓位。平仓条件：7日EMA(takerBuy占比)>0.53 或 CFI 回升至0以上 或 触及 2×ATR14 止损。镜像做多：CFI>+0.05 且 成交量放大 VO>+0.20 时做多。ZEC 等杠杆拥挤标的可单独作为波动率放大子组合（新增杠杆多头+跑赢BTC时做多跨式或降低止损宽度）。",
+  "data_needed": [
+    "Binance 合约 API：/fapi/v1/klines（XRPUSDT/其他 USDT 永续，1h/1d）",
+    "Binance 合约数据 API：/futures/data/takerlongshortRatio（period=1d/4h，主动买卖量比）与 /fapi/v1/aggTrades（逐笔主动方向）",
+    "Binance /fapi/v1/fundingRate 资金费率、/futures/data/openInterestHist 持仓量（用于ZEC拥挤度判断）",
+    "CoinGecko 或 CoinMarketCap 日度成交量，用于交叉核对成交量萎缩"
+  ],
+  "backtest_approach": "资产池：Binance USDT 永续 XRP、BTC、ETH、SOL、DOGE、ADA、ZEC（面板做横截面稳健性，主策略 XRP 单腿）。时间窗口：2022-01-01 至 2026-12-23，日频收盘（00:00 UTC）再平衡，4h 频率做高频验证。成本：单边 taker 费 5bp + 滑点 2bp，计入资金费率现金流。止损：2×ATR14 或固定 8%。评估指标：年化收益、夏普、Sortino、最大回撤、Calmar、胜率、平均持仓天数、换手率、与买入持有和 20日动量基准的超额；并做 CFI 阈值（-0.03/-0.05/-0.08）与 30d/14d 窗口的敏感性检验及分年度稳定性检验。",
+  "supporting_sources": [
+    {
+      "title": "XRP falls 19% in a month as sellers keep the upper hand on Binance",
+      "url": "https://www.coindesk.com/markets/2026/12/23/xrp-falls-19-in-a-month-as-sellers-keep-the-upper-hand-on-binance",
+      "why": "直接提供信号原型：Binance 30天中25天主动卖盘占优、月跌19%至0.75美元、成交量萎缩41%，说明订单流失衡可作方向性过滤信号，给出阈值与确认条件。"
+    },
+    {
+      "title": "Zcash outperformed bitcoin in crypto's latest bounce. That's only half the story.",
+      "url": "https://www.coindesk.com/markets/2026/12/23/zcash-outperformed-bitcoin-in-crypto-s-latest-bounce-that-s-only-half-the-story",
+      "why": "支撑杠杆拥挤度与波动率放大子模块：ZEC 逆势吸引新增杠杆押注，可用资金费率与 OI 做同样的订单流/拥挤度过滤。"
+    },
+    {
+      "title": "Live updates: Bitcoin slips back to $47,000 as inflation data points to more rate hikes",
+      "url": "https://www.coindesk.com/tech/2026/12/23/live-updates-bitcoin-trading-near-usd47-000-ahead-of-key-inflation-data",
+      "why": "提供宏观状态变量（2027年初加息预期），用于在回测中加入 BTC 市场状态／宏观事件哑变量做分层，检验订单流信号在风险偏好收缩期的表现。"
+    }
+  ],
+  "risk_factors": [
+    "单一交易所（Binance）订单流信号存在场所依赖，做市商行为或手续费结构改变会使阈值失效",
+    "成交量萎缩同时可能意味着流动性下降，滑点与止损触发成本被低估，尤其在小市值山寨永续上",
+    "宏观加息预期驱动的普跌（如BTC回落至47000）会让所有山寨同向下跌，横截面做空信号Beta暴露高，需市场中性化处理",
+    "交易所 API 对 takerlongshortRatio 的历史深度有限，长周期回测可能需要用 aggTrades 自建，存在数据缺口与落地成本"
+  ],
+  "confidence": "medium",
+  "confidence_reason": "信号逻辑与阈值直接来自文中可量化描述（25/30天卖盘占优、成交量-41%），数据可免费获取，但缺少长周期订单流历史与跨交易所一致性验证。",
+  "quick_start": "先跑通数据：curl 'https://fapi.binance.com/futures/data/takerlongshortRatio?symbol=XRPUSDT&period=1d&limit=500' 与 curl 'https://fapi.binance.com/fapi/v1/klines?symbol=XRPUSDT&interval=1d&limit=1500'，用 pandas 计算日度SR=1-buySellRatio/(1+buySellRatio)、30天CFI与成交量变化VO，然后按上述触发条件标记做空信号，先看信号日后5/10/20日的平均收益与胜率，再决定是否做完整回测。",
+  "model": "deepseek-reasoner",
+  "date": "2026-12-24",
+  "generated_at": "2026-12-24T03:16:00Z"
+}
