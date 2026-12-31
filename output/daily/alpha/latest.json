@@ -1,41 +1,51 @@
 {
-  "alpha_name": "XRP主动卖盘失衡空头过滤",
-  "hypothesis": "Binance XRP永续合约中主动卖盘持续占优（30天中25天），但价格跌速与成交量萎缩显示买盘缺席而非恐慌抛售；对手盘是逢低挂单的被动做市商与抄底限价单，其无法消化持续主动卖压，因此趋势延续可被订单流失衡捕捉。",
-  "signal_logic": "数据源为 Binance USDT 永续 aggTrades 或 /futures/data/takerlongshortRatio（period=1d）和 1m K线：1) 日度主动卖盘占比 SR=1-takerBuyVol/totalVol 或 takerSellVol/(Buy+Sell)；2) 30天累计净资金流 CFI=Σ(takerBuy-takerSell)/Σ(takerBuy+takerSell)；3) 30天成交量变化 VO=Vol30d/Vol30d_prev-1。做空触发：CFI<-0.05 且 过去30天 SR>0.5 的天数≥20 且 VO<-0.20 且 30日收益<0 → 在次日00:00 UTC收盘做空，动用0.5×(1/ATR14归一化)仓位。平仓条件：7日EMA(takerBuy占比)>0.53 或 CFI 回升至0以上 或 触及 2×ATR14 止损。镜像做多：CFI>+0.05 且 成交量放大 VO>+0.20 时做多。ZEC 等杠杆拥挤标的可单独作为波动率放大子组合（新增杠杆多头+跑赢BTC时做多跨式或降低止损宽度）。",
+  "alpha_name": "空头清算级联后动量延续",
+  "hypothesis": "拥挤空头在关键阻力位上方被强制平仓，平仓买盘推动价格上冲，而宏观与量子安全消息密度较高的时段会放大短期动量；对手盘是滞后追空的散户和高频做市商的反向挂单。",
+  "signal_logic": "数据字段：Binance/Bybit 永续 1h OHLCV、fundingRate、openInterestHist，以及 forceOrder 清算流（或 Coinglass 聚合清算额）。计算方式：对每根 1h 收盘滚动过去 4h 累计空头清算额 L_short（清算侧为买单）与 30 日同窗口分布比较，取 90 分位阈值 P90；同时计算 4h 内未平仓合约变动率 ΔOI。触发条件：L_short > P90 且 ΔOI ≤ -3% 且触发时点 funding rate ≤ 0（空头拥挤确认）且该 1h 收盘价高于前 20h 最高价（突破确认）。持仓方向：触发后下一根 1h 开盘做多，持有 12h；若持仓期间 funding 转为显著正值且再次出现 L_short 峰值，即视为动量衰竭并提前平仓。反向对照信号（做空版）：在 funding > 年化 50% 且多头清算额 > P90、ΔOI ≤ -3% 且跌破前 20h 低点时开空。",
   "data_needed": [
-    "Binance 合约 API：/fapi/v1/klines（XRPUSDT/其他 USDT 永续，1h/1d）",
-    "Binance 合约数据 API：/futures/data/takerlongshortRatio（period=1d/4h，主动买卖量比）与 /fapi/v1/aggTrades（逐笔主动方向）",
-    "Binance /fapi/v1/fundingRate 资金费率、/futures/data/openInterestHist 持仓量（用于ZEC拥挤度判断）",
-    "CoinGecko 或 CoinMarketCap 日度成交量，用于交叉核对成交量萎缩"
+    "Binance Futures REST/WebSocket：/fapi/v1/klines、/fapi/v1/fundingRate、/fapi/v1/openInterestHist、!forceOrder@arr 清算流（BTCUSDT、ETHUSDT、SOLUSDT 等永续）",
+    "Bybit V5 接口：/v5/market/kline、/v5/market/funding/history、/v5/market/open-interest 用于跨所验证",
+    "Coinglass API：聚合清算额与多空清算比（作为 forceOrder 缺失时的备份）",
+    "宏观事件日历：美联储 FOMC 纪要/利率决议公布时间戳（用于事件窗口分层）"
   ],
-  "backtest_approach": "资产池：Binance USDT 永续 XRP、BTC、ETH、SOL、DOGE、ADA、ZEC（面板做横截面稳健性，主策略 XRP 单腿）。时间窗口：2022-01-01 至 2026-12-23，日频收盘（00:00 UTC）再平衡，4h 频率做高频验证。成本：单边 taker 费 5bp + 滑点 2bp，计入资金费率现金流。止损：2×ATR14 或固定 8%。评估指标：年化收益、夏普、Sortino、最大回撤、Calmar、胜率、平均持仓天数、换手率、与买入持有和 20日动量基准的超额；并做 CFI 阈值（-0.03/-0.05/-0.08）与 30d/14d 窗口的敏感性检验及分年度稳定性检验。",
+  "backtest_approach": "资产池：BTCUSDT、ETHUSDT、SOLUSDT、ARB/USDT 等 Binance 与 Bybit 永续合约。时间窗口：2021-01-01 至 2026-12-31 逐小时（1h 频率，含 4h 滚动信号与 12h 固定持仓）。止损：时间止损 12h 为主，价格止损 3%（相对入场价），并测试 1.5% 与 5% 的敏感性。评估指标：年化夏普、最大回撤、胜率、盈亏比、单笔平均收益、换手率、与无条件做多基准的超额、按 FOMC/重大安全事件窗口分层的子样本表现；补充做 5bps 滑点 + taker 手续费的稳健性检验、按季度 walk-forward 与随机化触发时点的 placebo 检验。",
   "supporting_sources": [
     {
-      "title": "XRP falls 19% in a month as sellers keep the upper hand on Binance",
-      "url": "https://www.coindesk.com/markets/2026/12/23/xrp-falls-19-in-a-month-as-sellers-keep-the-upper-hand-on-binance",
-      "why": "直接提供信号原型：Binance 30天中25天主动卖盘占优、月跌19%至0.75美元、成交量萎缩41%，说明订单流失衡可作方向性过滤信号，给出阈值与确认条件。"
+      "title": "Bitcoin briefly tops $51K as $350M in BTC shorts liquidated",
+      "url": "https://cointelegraph.com/markets/bitcoin-briefly-tops-51k-as-350m-in-btc-shorts-liquidated?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "直接给出本次空头清算规模 3.5 亿美元与会触发式突破 $51K 的样本事件，是信号阈值设定的核心依据。"
     },
     {
-      "title": "Zcash outperformed bitcoin in crypto's latest bounce. That's only half the story.",
-      "url": "https://www.coindesk.com/markets/2026/12/23/zcash-outperformed-bitcoin-in-crypto-s-latest-bounce-that-s-only-half-the-story",
-      "why": "支撑杠杆拥挤度与波动率放大子模块：ZEC 逆势吸引新增杠杆押注，可用资金费率与 OI 做同样的订单流/拥挤度过滤。"
+      "title": "Fed officials float larger rate hikes as inflation progress stalls",
+      "url": "https://cointelegraph.com/news/fed-officials-float-larger-rate-hikes-asinflation-progress-stalls?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "鹰派纪要是本次上涨的宏观触发，说明该窗口内事件密度高，支持在事件分层下测试动量延续与反转。"
     },
     {
-      "title": "Live updates: Bitcoin slips back to $47,000 as inflation data points to more rate hikes",
-      "url": "https://www.coindesk.com/tech/2026/12/23/live-updates-bitcoin-trading-near-usd47-000-ahead-of-key-inflation-data",
-      "why": "提供宏观状态变量（2027年初加息预期），用于在回测中加入 BTC 市场状态／宏观事件哑变量做分层，检验订单流信号在风险偏好收缩期的表现。"
+      "title": "The Trillion-Dollar Haircut",
+      "url": "https://www.theblock.co/newsletters/data-and-insights/2026-12-30-the-trillion-dollar-haircut-etf-carnage-456572",
+      "why": "市场总市值 -58%、BTC 跌破 $41K 后失守 $1T 的深跌背景提供高波动、低流动性环境，放大了清算级联的幅度与持续性。"
+    },
+    {
+      "title": "The Year in Crypto ETFs 2026: Wall Street Built More Doors as Investors Headed for the Exits",
+      "url": "https://decrypt.co/385785/year-crypto-etfs-2026-wall-street-built-more-doors-investors-head-exits",
+      "why": "现货 BTC ETF 首个净流出年说明边际买盘缺失、深度变薄，支持“清算驱动而非资金流驱动”的短期动量假设。"
+    },
+    {
+      "title": "21Shares Is Closing Its Dogecoin, Ethereum and Solana ETFs",
+      "url": "https://decrypt.co/385812/21shares-closing-dogecoin-ethereum-solana-etfs",
+      "why": "ETF 清盘反映需求低迷与做市深度下降，是山寨永续清算级联弹性更大的论据，支撑资产池扩展到 SOL 等标的。"
     }
   ],
   "risk_factors": [
-    "单一交易所（Binance）订单流信号存在场所依赖，做市商行为或手续费结构改变会使阈值失效",
-    "成交量萎缩同时可能意味着流动性下降，滑点与止损触发成本被低估，尤其在小市值山寨永续上",
-    "宏观加息预期驱动的普跌（如BTC回落至47000）会让所有山寨同向下跌，横截面做空信号Beta暴露高，需市场中性化处理",
-    "交易所 API 对 takerlongshortRatio 的历史深度有限，长周期回测可能需要用 aggTrades 自建，存在数据缺口与落地成本"
+    "清算数据源不稳定：Binance !forceOrder 流存在限流/延迟，Coinglass 免费额度受限，可能导致触发时点偏移与过拟合",
+    "2026 年波动结构变化：样本期内已出现 -58% 市值回撤，分位数阈值需滚动重估，否则 P90 会系统性失真",
+    "事件驱动失败模式：若鹰派纪要主导、空头清算仅为噪声，动量可能立刻反转，需靠时间止损与分层检验限制亏损",
+    "永续资金费率极端时点的高滑点与交易所自动减仓（ADL）会侵蚀回测收益"
   ],
   "confidence": "medium",
-  "confidence_reason": "信号逻辑与阈值直接来自文中可量化描述（25/30天卖盘占优、成交量-41%），数据可免费获取，但缺少长周期订单流历史与跨交易所一致性验证。",
-  "quick_start": "先跑通数据：curl 'https://fapi.binance.com/futures/data/takerlongshortRatio?symbol=XRPUSDT&period=1d&limit=500' 与 curl 'https://fapi.binance.com/fapi/v1/klines?symbol=XRPUSDT&interval=1d&limit=1500'，用 pandas 计算日度SR=1-buySellRatio/(1+buySellRatio)、30天CFI与成交量变化VO，然后按上述触发条件标记做空信号，先看信号日后5/10/20日的平均收益与胜率，再决定是否做完整回测。",
+  "confidence_reason": "清算后动量延续是学界与实盘均验证过的稳健效应，且当日有 3.5 亿美元空头被清算的明确样本，但公开清算数据质量与 2026 年极端波动环境下的参数稳定性仍存不确定性。",
+  "quick_start": "今天先做两件事：1) 用 Binance REST 拉取 BTCUSDT/ETHUSDT 永续近两年 1h K 线、fundingRate、openInterestHist 落地为 parquet；2) 开启 WebSocket 订阅 !forceOrder@arr 与 aggTrade，落盘记录清算流 7–14 天，先用 Coinglass 聚合清算额做历史回填，再计算 4h 滚动空头清算额的 30 日 90 分位阈值、ΔOI ≤ -3% 的联合触发次数与随后的 12h 平均收益，判断样本是否足够进入参数回测。",
   "model": "deepseek-reasoner",
-  "date": "2026-12-24",
-  "generated_at": "2026-12-24T03:16:00Z"
+  "date": "2026-12-31",
+  "generated_at": "2026-12-31T03:36:03Z"
 }
