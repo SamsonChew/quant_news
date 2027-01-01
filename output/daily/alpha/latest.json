@@ -1,51 +1,46 @@
 {
-  "alpha_name": "空头清算级联后动量延续",
-  "hypothesis": "拥挤空头在关键阻力位上方被强制平仓，平仓买盘推动价格上冲，而宏观与量子安全消息密度较高的时段会放大短期动量；对手盘是滞后追空的散户和高频做市商的反向挂单。",
-  "signal_logic": "数据字段：Binance/Bybit 永续 1h OHLCV、fundingRate、openInterestHist，以及 forceOrder 清算流（或 Coinglass 聚合清算额）。计算方式：对每根 1h 收盘滚动过去 4h 累计空头清算额 L_short（清算侧为买单）与 30 日同窗口分布比较，取 90 分位阈值 P90；同时计算 4h 内未平仓合约变动率 ΔOI。触发条件：L_short > P90 且 ΔOI ≤ -3% 且触发时点 funding rate ≤ 0（空头拥挤确认）且该 1h 收盘价高于前 20h 最高价（突破确认）。持仓方向：触发后下一根 1h 开盘做多，持有 12h；若持仓期间 funding 转为显著正值且再次出现 L_short 峰值，即视为动量衰竭并提前平仓。反向对照信号（做空版）：在 funding > 年化 50% 且多头清算额 > P90、ΔOI ≤ -3% 且跌破前 20h 低点时开空。",
+  "alpha_name": "ETF流出与地址背离做空BTC",
+  "hypothesis": "现货ETF持续净流出叠加活跃地址塌缩至多年低位（散户离场），而交易笔数反增说明筹码和流量向机构或交易所内部集中，边际买盘缺失下价格对卖压弹性偏负，对手盘是仍在用散户抄底思维做多的人。",
+  "signal_logic": "日频，每日08:10 UTC 计算三因子：①美国现货BTC ETF合计净流入的5日滚动和（Farside/CoinDesk口径，剔除假日）；②BTC 7日活跃地址变化率（Coin Metrics社区API，z-score化后）；③BTC 7日交易笔数变化率。做空触发：①< -3亿美元 且 ②< -10%（或②的z< -1.5）且 ③> +20%（地址-笔数背离），于当日Binance/Bybit BTCUSDT永续日线收盘入场，持有5个交易日或信号消失（5日ETF和转正且7日地址变化率>0）提前平仓；做多触发为镜像（①> +5亿美元 且 ②>0、③>0），持仓周期同。仓位按20日已实现波动率倒数归一，单边最大1x名义，4%不利变动硬止损。",
   "data_needed": [
-    "Binance Futures REST/WebSocket：/fapi/v1/klines、/fapi/v1/fundingRate、/fapi/v1/openInterestHist、!forceOrder@arr 清算流（BTCUSDT、ETHUSDT、SOLUSDT 等永续）",
-    "Bybit V5 接口：/v5/market/kline、/v5/market/funding/history、/v5/market/open-interest 用于跨所验证",
-    "Coinglass API：聚合清算额与多空清算比（作为 forceOrder 缺失时的备份）",
-    "宏观事件日历：美联储 FOMC 纪要/利率决议公布时间戳（用于事件窗口分层）"
+    "Binance/Bybit U本位永续 BTCUSDT、ETHUSDT 日线与资金费率（ccxt或交易所REST klines/fundingRate）",
+    "美国现货BTC ETF每日净流入（Farside Investors 表格或 CoinDesk ETF Flow 页面，按T+1发布处理）",
+    "BTC/ETH 链上指标：活跃地址数、交易笔数、转账额（Coin Metrics Community API 或 Glassnode、Blockchair）",
+    "美股指（SPX/NDX）日收盘用于控制风险偏好因子（可选，Stooq或Yahoo）"
   ],
-  "backtest_approach": "资产池：BTCUSDT、ETHUSDT、SOLUSDT、ARB/USDT 等 Binance 与 Bybit 永续合约。时间窗口：2021-01-01 至 2026-12-31 逐小时（1h 频率，含 4h 滚动信号与 12h 固定持仓）。止损：时间止损 12h 为主，价格止损 3%（相对入场价），并测试 1.5% 与 5% 的敏感性。评估指标：年化夏普、最大回撤、胜率、盈亏比、单笔平均收益、换手率、与无条件做多基准的超额、按 FOMC/重大安全事件窗口分层的子样本表现；补充做 5bps 滑点 + taker 手续费的稳健性检验、按季度 walk-forward 与随机化触发时点的 placebo 检验。",
+  "backtest_approach": "资产池：BTCUSDT、ETHUSDT 永续（主），可扩展至SOL、XRP等高beta币做横截面加权。时间窗口：2024-01-10（现货ETF上市）至2026-12-31，共约3年；前置样本可用链上地址背离单因子从2019年起做样本外补充。频率：日频，事件式入场、固定5日持有，收益中扣除实际资金费率。止损：单次4%不利波动或账户回撤触发5%降杠杆。评估指标：年化夏普（目标>1.5）、最大回撤、胜率与盈亏比、平均持有期收益、与BTC买入持有及纯ETF单因子的增量IC/信息比率，并做因子分层（按ETF 5日和分五分位）检验单调性。",
   "supporting_sources": [
     {
-      "title": "Bitcoin briefly tops $51K as $350M in BTC shorts liquidated",
-      "url": "https://cointelegraph.com/markets/bitcoin-briefly-tops-51k-as-350m-in-btc-shorts-liquidated?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-      "why": "直接给出本次空头清算规模 3.5 亿美元与会触发式突破 $51K 的样本事件，是信号阈值设定的核心依据。"
+      "title": "Bitcoin ETFs draw $53M in inflows on penultimate trading day of 2026",
+      "url": "https://cointelegraph.com/news/bitcoin-etfs-53m-inflows-final-trading-2026?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "提供ETF单日流入但全年净流出73.4亿美元的首个净流出年事实，是资金流因子阈值设定与年度趋势背景的直接依据"
     },
     {
-      "title": "Fed officials float larger rate hikes as inflation progress stalls",
-      "url": "https://cointelegraph.com/news/fed-officials-float-larger-rate-hikes-asinflation-progress-stalls?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-      "why": "鹰派纪要是本次上涨的宏观触发，说明该窗口内事件密度高，支持在事件分层下测试动量延续与反转。"
+      "title": "Bitcoin active addresses fall 11% in a week to lowest since 2019",
+      "url": "https://cointelegraph.com/markets/bitcoin-active-addresses-fall-2019-levels-return?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "给出活跃地址7日-11%至2019年以来最低、同时日均交易笔数+37%的背离结构，正是信号②③的触发模板"
     },
     {
-      "title": "The Trillion-Dollar Haircut",
-      "url": "https://www.theblock.co/newsletters/data-and-insights/2026-12-30-the-trillion-dollar-haircut-etf-carnage-456572",
-      "why": "市场总市值 -58%、BTC 跌破 $41K 后失守 $1T 的深跌背景提供高波动、低流动性环境，放大了清算级联的幅度与持续性。"
+      "title": "Bitcoin battles for $50K as US stocks fall in last 2026 trading session",
+      "url": "https://cointelegraph.com/markets/bitcoin-battles-50k-us-stocks-fall-last-2026-trading-session?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "确认BTC在5万美元关口与美股同步走弱的宏观风险偏好背景，支持加入股指因子作为择时过滤"
     },
     {
-      "title": "The Year in Crypto ETFs 2026: Wall Street Built More Doors as Investors Headed for the Exits",
-      "url": "https://decrypt.co/385785/year-crypto-etfs-2026-wall-street-built-more-doors-investors-head-exits",
-      "why": "现货 BTC ETF 首个净流出年说明边际买盘缺失、深度变薄，支持“清算驱动而非资金流驱动”的短期动量假设。"
-    },
-    {
-      "title": "21Shares Is Closing Its Dogecoin, Ethereum and Solana ETFs",
-      "url": "https://decrypt.co/385812/21shares-closing-dogecoin-ethereum-solana-etfs",
-      "why": "ETF 清盘反映需求低迷与做市深度下降，是山寨永续清算级联弹性更大的论据，支撑资产池扩展到 SOL 等标的。"
+      "title": "How AI and Quantum Fears Crashed Bitcoin in 2026",
+      "url": "https://decrypt.co/385788/how-ai-quantum-fears-crashed-bitcoin-2026",
+      "why": "说明2026年存在由情绪冲击驱动的快速下跌段，提示在回测中分离资金流因子与情绪因子、避免把事件冲击误算为alpha来源"
     }
   ],
   "risk_factors": [
-    "清算数据源不稳定：Binance !forceOrder 流存在限流/延迟，Coinglass 免费额度受限，可能导致触发时点偏移与过拟合",
-    "2026 年波动结构变化：样本期内已出现 -58% 市值回撤，分位数阈值需滚动重估，否则 P90 会系统性失真",
-    "事件驱动失败模式：若鹰派纪要主导、空头清算仅为噪声，动量可能立刻反转，需靠时间止损与分层检验限制亏损",
-    "永续资金费率极端时点的高滑点与交易所自动减仓（ADL）会侵蚀回测收益"
+    "ETF资金流样本仅约3年且集中于2024-2026的特定年份，存在过拟合与结构性切换风险",
+    "ETF净流入数据T+1滞后、假日与Farside/发行商口径差异可能导致信号可交易性偏差",
+    "交易所地址重分类或链上指标统计口径调整会使活跃地址序列出现非经济性跳变",
+    "做空高波动加密资产在强势反弹时段可能遭遇空头挤压与高资金费率成本"
   ],
   "confidence": "medium",
-  "confidence_reason": "清算后动量延续是学界与实盘均验证过的稳健效应，且当日有 3.5 亿美元空头被清算的明确样本，但公开清算数据质量与 2026 年极端波动环境下的参数稳定性仍存不确定性。",
-  "quick_start": "今天先做两件事：1) 用 Binance REST 拉取 BTCUSDT/ETHUSDT 永续近两年 1h K 线、fundingRate、openInterestHist 落地为 parquet；2) 开启 WebSocket 订阅 !forceOrder@arr 与 aggTrade，落盘记录清算流 7–14 天，先用 Coinglass 聚合清算额做历史回填，再计算 4h 滚动空头清算额的 30 日 90 分位阈值、ΔOI ≤ -3% 的联合触发次数与随后的 12h 平均收益，判断样本是否足够进入参数回测。",
+  "confidence_reason": "资金流与链上活跃度均为公开可编程获取的高频数据，背离逻辑具体可回测；但样本期短、数据发布有滞后，且近期单点新闻（地址7日-11%）需在更长历史中验证稳定性。",
+  "quick_start": "今天即执行三步：(1) pip install ccxt pandas requests，拉取 Binance BTCUSDT/ETHUSDT 永续日线（ccxt.binance().fetch_ohlcv(..., timeframe='1d', since=2024-01-10)）与 fundingRate 历史；(2) 用 Coin Metrics Community API 取 BTC 的 AdrActCnt（活跃地址）与 TxCnt 日序列，计算7日变化率与滚动z-score；(3) 从 Farside 表格抓取或手工CSV存档ETF每日净流入，构造5日滚动和，先在2024-2026做单因子分层图（五分位平均未来5日收益），确认空头分位为负且单调后再加地址背离过滤并跑事件式回测。",
   "model": "deepseek-reasoner",
-  "date": "2026-12-31",
-  "generated_at": "2026-12-31T03:36:03Z"
+  "date": "2027-01-01",
+  "generated_at": "2027-01-01T03:40:29Z"
 }
