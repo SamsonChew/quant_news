@@ -1,46 +1,51 @@
 {
-  "alpha_name": "ETF流出与地址背离做空BTC",
-  "hypothesis": "现货ETF持续净流出叠加活跃地址塌缩至多年低位（散户离场），而交易笔数反增说明筹码和流量向机构或交易所内部集中，边际买盘缺失下价格对卖压弹性偏负，对手盘是仍在用散户抄底思维做多的人。",
-  "signal_logic": "日频，每日08:10 UTC 计算三因子：①美国现货BTC ETF合计净流入的5日滚动和（Farside/CoinDesk口径，剔除假日）；②BTC 7日活跃地址变化率（Coin Metrics社区API，z-score化后）；③BTC 7日交易笔数变化率。做空触发：①< -3亿美元 且 ②< -10%（或②的z< -1.5）且 ③> +20%（地址-笔数背离），于当日Binance/Bybit BTCUSDT永续日线收盘入场，持有5个交易日或信号消失（5日ETF和转正且7日地址变化率>0）提前平仓；做多触发为镜像（①> +5亿美元 且 ②>0、③>0），持仓周期同。仓位按20日已实现波动率倒数归一，单边最大1x名义，4%不利变动硬止损。",
+  "alpha_name": "地缘冲击插针反转（Funding失效多头）",
+  "hypothesis": "地缘政治或宏观事件驱动的急跌中，杠杆多头被迫平仓引发资金费率极端负值与未平仓合约（OI）骤降，价格进一步脱离基本面；对手方是恐慌抛售的杠杆多头和做市商临时对冲流。事件后24-48小时内资金费率回归常态，价格出现均值回归，机会来自资金驱动的流动性冲击，而不是信息本身。",
+  "signal_logic": "数据字段：Binance/Bybit USDT本位永续合约的1小时OHLCV、资金费率历史、未平仓合约（OI）历史，以及全市场爆仓数据（可选）。\n计算：r_4h = P_t / P_{t-4} - 1；OI_1h = OI_t / OI_{t-1} - 1；fr = 最近一期结算资金费率（8小时口径）；sigma_30d = 过去30天的日度已实现波动率。\n触发条件（在每小时收盘时评估）：r_4h ≤ -max(5%, 2.5×sigma_30d/√24)（急剧下跌到极端位置），AND fr ≤ -0.01%（负资金费率，说明持多头被付费，空头过度拥挤），AND OI_1h ≤ -4%（杠杆被强制出清）。\n方向与持仓：在确认信号后，下一根1小时开盘做多；单资产同时只持1仓，最多同时持有3个资产；最多持仓72小时，满足以下任一退出条件即退出：(a) 最新资金费率回到 > 0，或 (b) 1小时收盘价重新站上下跌前4小时的VWAP，或 (c) 持仓满48小时。硬止损=入场价 -3.5%。\n加仓/过滤：若同一时间窗口内出现新闻事件标记（地缘冲突、主要交易所或跨链协议被攻击）或BTC单日跌幅进入历史前5%，则允许仓位权重×1.5，否则保持基础权重。\n交易频率：预计全市场每年触发8-20次（BTC占多数），属于低频事件驱动信号，不是连续持仓。",
   "data_needed": [
-    "Binance/Bybit U本位永续 BTCUSDT、ETHUSDT 日线与资金费率（ccxt或交易所REST klines/fundingRate）",
-    "美国现货BTC ETF每日净流入（Farside Investors 表格或 CoinDesk ETF Flow 页面，按T+1发布处理）",
-    "BTC/ETH 链上指标：活跃地址数、交易笔数、转账额（Coin Metrics Community API 或 Glassnode、Blockchair）",
-    "美股指（SPX/NDX）日收盘用于控制风险偏好因子（可选，Stooq或Yahoo）"
+    "Binance Futures API：GET /fapi/v1/klines（BTCUSDT/ETHUSDT/SOLUSDT 1h，2021-01-01起）+ GET /fapi/v1/fundingRate（资金费率历史）+ GET /futures/data/openInterestHist（1h OI）",
+    "Bybit V5 API：/v5/market/kline 与 /v5/market/funding/history（用于跨所校验触发信号的一致性）",
+    "Coinglass / Binance 强平数据（可选交叉验证杠杆出清强度）",
+    "Farside Investors 美国现货比特币ETF日度净流入流出数据（用于判断事件期间资金流出是否同步，并作为慢变量过滤器）"
   ],
-  "backtest_approach": "资产池：BTCUSDT、ETHUSDT 永续（主），可扩展至SOL、XRP等高beta币做横截面加权。时间窗口：2024-01-10（现货ETF上市）至2026-12-31，共约3年；前置样本可用链上地址背离单因子从2019年起做样本外补充。频率：日频，事件式入场、固定5日持有，收益中扣除实际资金费率。止损：单次4%不利波动或账户回撤触发5%降杠杆。评估指标：年化夏普（目标>1.5）、最大回撤、胜率与盈亏比、平均持有期收益、与BTC买入持有及纯ETF单因子的增量IC/信息比率，并做因子分层（按ETF 5日和分五分位）检验单调性。",
+  "backtest_approach": "资产池：BTCUSDT、ETHUSDT、SOLUSDT 永续合约（Binance 为主，Bybit 为稳健性副本）。时间窗口：2021-01-01 至 2027-01-01，1小时频率，信号在小时收盘评估、下一小时开盘成交。成本：单边手续费 5bps taker 计算，叠加实际资金费率现金流；滑点按 1h ATR 的 5% 计。风控：单笔硬止损 -3.5%，最多同时持有3个资产，单资产最多1仓，不重叠。评估指标：年化夏普比率（以8小时收益计算并年化）、最大回撤、单笔平均收益与胜率、平均持仓小时数、年化换手率、分年度（2021、2022、2023、2024、2025、2026）稳定性、被地缘事件交易日与无新闻交易日的分组对比、随机日期安慰剂检验（随机选相同数量的日期做多）、以及成本敏感度（手续费×0/×2）。基准比较：BTC买入持有、纯资金费率反向策略（无OI条件）。",
   "supporting_sources": [
     {
-      "title": "Bitcoin ETFs draw $53M in inflows on penultimate trading day of 2026",
-      "url": "https://cointelegraph.com/news/bitcoin-etfs-53m-inflows-final-trading-2026?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-      "why": "提供ETF单日流入但全年净流出73.4亿美元的首个净流出年事实，是资金流因子阈值设定与年度趋势背景的直接依据"
+      "title": "Bitcoin sinks to $47,000 as U.S. unleashes fresh attacks on Iran",
+      "url": "https://www.coindesk.com/markets/2027/01/01/bitcoin-sinks-to-usd47-000-as-u-s-unleashes-fresh-attacks-on-iran",
+      "why": "提供了最新的地缘事件导致BTC急跌到$47,000的实时样本，是本次alpha的核心触发场景，说明这类冲击确实存在，并且可以按小时测算"
     },
     {
-      "title": "Bitcoin active addresses fall 11% in a week to lowest since 2019",
-      "url": "https://cointelegraph.com/markets/bitcoin-active-addresses-fall-2019-levels-return?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-      "why": "给出活跃地址7日-11%至2019年以来最低、同时日均交易笔数+37%的背离结构，正是信号②③的触发模板"
+      "title": "US Bitcoin ETFs post first annual net outflows as investors pull $7.3B",
+      "url": "https://cointelegraph.com/news/bitcoin-etfs-2026-first-year-net-sales?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "说明2026年BTC下跌43%，ETF净流出73亿美元，宏观与资金流向偏空，支持把资金流出当作慢变量过滤器，而不是逆势抄底的理由"
     },
     {
-      "title": "Bitcoin battles for $50K as US stocks fall in last 2026 trading session",
-      "url": "https://cointelegraph.com/markets/bitcoin-battles-50k-us-stocks-fall-last-2026-trading-session?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-      "why": "确认BTC在5万美元关口与美股同步走弱的宏观风险偏好背景，支持加入股指因子作为择时过滤"
+      "title": "Bitcoin starts 2027 below $50K as economist warns of familiar risks",
+      "url": "https://cointelegraph.com/markets/bitcoin-starts-2027-50k-analyst-warns-old-macro-risks?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "确认2027年初BTC跌破5万美元、宏观风险再次出现，说明在震荡下跌环境中逆势做多的信号需要严格止损和资金费率确认，否则容易被趋势行情持续打击"
     },
     {
-      "title": "How AI and Quantum Fears Crashed Bitcoin in 2026",
-      "url": "https://decrypt.co/385788/how-ai-quantum-fears-crashed-bitcoin-2026",
-      "why": "说明2026年存在由情绪冲击驱动的快速下跌段，提示在回测中分离资金流因子与情绪因子、避免把事件冲击误算为alpha来源"
+      "title": "Relay halts services as 2027 kicks off with suspected $11M exploit",
+      "url": "https://cointelegraph.com/news/relay-protocol-halts-services-zachxbt-11m-exploit?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "why": "确认年初就出现跨链协议被攻击事件，为事件类型标签（协议漏洞、地缘政治）提供另一类触发样本，用于检验信号是否只依赖地缘政治类型"
+    },
+    {
+      "title": "10 outrageous forecasts for 2027",
+      "url": "https://www.coindesk.com/opinion/2027/01/01/10-outrageous-forecasts-for-2027",
+      "why": "这份尾部风险情景清单可用于压力测试：在极端情形的年份中，验证止损参数是否仍然稳健"
     }
   ],
   "risk_factors": [
-    "ETF资金流样本仅约3年且集中于2024-2026的特定年份，存在过拟合与结构性切换风险",
-    "ETF净流入数据T+1滞后、假日与Farside/发行商口径差异可能导致信号可交易性偏差",
-    "交易所地址重分类或链上指标统计口径调整会使活跃地址序列出现非经济性跳变",
-    "做空高波动加密资产在强势反弹时段可能遭遇空头挤压与高资金费率成本"
+    "在趋势下跌阶段（如2026年下跌43%），逆势做多信号可能连续触发并连续止损；需要按趋势过滤器（如200日均线方向）分批减仓",
+    "当负资金费率和OI骤降同时出现时，可能是真实的利空（交易所暴雷、监管突击），价格并不一定会均值回归，因此可能造成单边持续亏损",
+    "事件标签依赖人工判断新闻强度，容易出现过拟合；需要以纯量化规则（不需要新闻数据）为主，用新闻标签做样本外验证",
+    "强平数据与OI历史在跨所口径不一致，部分时点缺失，可能引入前视偏差；样本量较少（每年8-20次），统计显著性有限"
   ],
   "confidence": "medium",
-  "confidence_reason": "资金流与链上活跃度均为公开可编程获取的高频数据，背离逻辑具体可回测；但样本期短、数据发布有滞后，且近期单点新闻（地址7日-11%）需在更长历史中验证稳定性。",
-  "quick_start": "今天即执行三步：(1) pip install ccxt pandas requests，拉取 Binance BTCUSDT/ETHUSDT 永续日线（ccxt.binance().fetch_ohlcv(..., timeframe='1d', since=2024-01-10)）与 fundingRate 历史；(2) 用 Coin Metrics Community API 取 BTC 的 AdrActCnt（活跃地址）与 TxCnt 日序列，计算7日变化率与滚动z-score；(3) 从 Farside 表格抓取或手工CSV存档ETF每日净流入，构造5日滚动和，先在2024-2026做单因子分层图（五分位平均未来5日收益），确认空头分位为负且单调后再加地址背离过滤并跑事件式回测。",
+  "confidence_reason": "资金费率+OI骤降+急跌的三重过滤在机制上有杠杆清算支撑，且所需数据在Binance公开API即可获得，但年度样本触发次数少、2026年单边下跌环境对逆势策略不利，需先做分组稳健性验证。",
+  "quick_start": "今天先跑通数据管道与首个触发点复现：pip install ccxt pandas numpy；用 ccxt.binanceusdm({'enableRateLimit':True}) 下载 BTC/USDT:USDT、ETH/USDT:USDT、SOL/USDT:USDT 的1小时OHLCV（since=2021-01-01，循环fetch_ohlcv直到当前），再调用 fetchFundingRateHistory 取8小时资金费率历史；OI历史用 requests 打 https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=500（分页）；把三者对齐成小时面板后，先只做一件事：找出 r_4h ≤ -5% 且 fr ≤ -0.01% 且 OI_1h ≤ -4% 的所有时点，打印时间戳并人工核对是否对应2027-01-01伊朗打击、2026年量子恐慌这类事件日，确认信号含义无bug后再接入回测循环。",
   "model": "deepseek-reasoner",
-  "date": "2027-01-01",
-  "generated_at": "2027-01-01T03:40:29Z"
+  "date": "2027-01-02",
+  "generated_at": "2027-01-02T03:11:29Z"
 }
